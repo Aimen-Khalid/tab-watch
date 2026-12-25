@@ -17,6 +17,7 @@ Claude sessions open browsers to test and photograph pages. Many are hidden, and
 Tab Watch tells you:
 
 - **Which session** a browser, tab or server belongs to.
+- **Which port each dev server is on**, with a link to open it.
 - **Whether that session is still working**, so you know if it is safe to turn something off.
 - **What is making the fan run**, in one sentence.
 - **What was left behind** by sessions that finished hours ago.
@@ -31,7 +32,15 @@ Tab Watch tells you:
 - **A sign when the fan runs.** It turns orange or red at the top of the window and in the menu bar, with the speed and the reason.
 - **Working hard now.** The busiest programs, averaged over the last minute, including ones outside Claude.
 - **Show.** Watch a hidden browser live. You can only look, so you can't disturb it. [Which browsers can be shown](#showing-hidden-browsers)
-- **Clickable addresses.** Open a `localhost` page, or jump to a session in Claude.
+- **Jump to a session** in Claude by clicking its name.
+
+### Never lose a dev server link
+
+Every session starts its own dev server on its own port, and the link gets lost in the chat. Tab Watch lists them under each session's name:
+
+- **Click an address** to open it.
+- **See how many are running**, and whether anything is connected.
+- **Turn off** the ones you no longer need.
 
 ### Turn things off
 

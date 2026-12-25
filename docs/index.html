@@ -63,6 +63,15 @@ section{padding:76px 0;border-top:1px solid var(--line)}
 .pair ul{color:var(--soft);padding-left:1.1em;margin:14px 0 0}
 .pair li{margin:6px 0}
 .shot{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--panel)}
+.film{margin-top:38px}
+.film video{display:block;width:100%;aspect-ratio:16/10;border-radius:16px;border:1px solid var(--line);box-shadow:var(--shadow);background:#0d1016}
+.servers{margin-top:44px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.servers>div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.servers small{display:flex;align-items:center;gap:8px;font-weight:600;font-size:.97rem}
+.servers span.url{display:block;margin-top:12px;color:var(--blue);font-weight:550;font-variant-numeric:tabular-nums}
+.servers span.url+em{display:block;font-style:normal;color:var(--soft);font-size:.86rem}
+.all{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px 40px;margin-top:42px;padding:0;list-style:none}
+.all p{color:var(--soft);margin-top:6px;font-size:.98rem}
 .steps{counter-reset:s;list-style:none;padding:0;margin:34px 0 0;display:grid;gap:18px;max-width:46em}
 .steps li{counter-increment:s;display:grid;grid-template-columns:36px 1fr;gap:16px}
 .steps li::before{content:counter(s);width:36px;height:36px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;font-weight:650}
@@ -72,8 +81,8 @@ code{font:.88em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--tra
 .end{text-align:center}
 .end .get{margin-top:26px}
 footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--soft);font-size:.92rem}
-@media(max-width:900px){.hero,.pair,.facts{grid-template-columns:minmax(0,1fr);gap:34px}.pair:nth-of-type(even)>div:first-child{order:0}.hero{padding:28px 0 60px}section{padding:58px 0}}
-@media(max-width:560px){nav a:not(.keep){display:none}.demo{padding:16px}.row{gap:10px}.meters{gap:10px}}
+@media(max-width:900px){.all,.servers{grid-template-columns:repeat(2,minmax(0,1fr))}.hero,.pair,.facts{grid-template-columns:minmax(0,1fr);gap:34px}.pair:nth-of-type(even)>div:first-child{order:0}.hero{padding:28px 0 60px}section{padding:58px 0}}
+@media(max-width:560px){.all,.servers{grid-template-columns:minmax(0,1fr)}nav a:not(.keep){display:none}.demo{padding:16px}.row{gap:10px}.meters{gap:10px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.bar i{transition:none}}
 </style>
 </head>
@@ -103,9 +112,22 @@ footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--soft);fo
   </div>
 </div>
 
+<section id="servers">
+  <h2>Never lose a dev server link again</h2>
+  <p class="intro">Every session starts its own dev server on its own port, and the link scrolls away in the chat. Tab Watch keeps a running list under each session's name. Click one and it opens. No more asking Claude which port it was.</p>
+  <div class="servers" role="img" aria-label="Three made-up sessions, each with its dev server address">
+    <div><small><span class="dot" style="background:var(--blue)"></span>Checkout page redesign</small><span class="url">localhost:3000 ↗</span><em>vite.js, 2 connections</em></div>
+    <div><small><span class="dot" style="background:var(--orange)"></span>Product 3D viewer</small><span class="url">localhost:5173 ↗</span><em>vite.js, no page connected</em></div>
+    <div><small><span class="dot" style="background:var(--aqua)"></span>Fix flaky login tests</small><span class="url">localhost:4100 ↗</span><em>server.mjs, 1 connection</em></div>
+  </div>
+  <p class="intro">You also see how many servers are running and whether anything is using them, and you can turn off any of them.</p>
+</section>
+
 <section id="features">
   <h2>Made for working in several sessions at once</h2>
   <p class="intro">One session is testing a page, another is taking screenshots, a third finished two hours ago. Activity Monitor shows a long list of "Claude Helper" and "Google Chrome". Tab Watch puts names to them.</p>
+
+  <p class="fine">The pictures show the real app with made-up sessions.</p>
 
   <div class="pair">
     <div><h3>Everything sorted by session</h3><p>Each session gets a card with its tabs, hidden browsers and servers, whether it is working or idle, and the last thing it did in a browser.</p>
@@ -130,6 +152,24 @@ footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--soft);fo
     <ul><li>If your company's security software uses a lot of CPU, save a one-page PDF for your IT team. It leaves out your session and project names.</li><li>Save the numbers as a spreadsheet file.</li></ul></div>
     <picture><source srcset="img/graphs-dark.png" media="(prefers-color-scheme:dark)"><img class="shot" src="img/graphs.png" alt="History graphs of CPU and GPU over three days" loading="lazy"></picture>
   </div>
+</section>
+
+<section id="all">
+  <h2>Everything it does</h2>
+  <ul class="all">
+    <li><h3>Memory, CPU and GPU</h3><p>How much Claude uses, how much your other apps use, and how much is free.</p></li>
+    <li><h3>What is working hard</h3><p>The programs using the most CPU and GPU right now, with the session each belongs to.</p></li>
+    <li><h3>Dev server links</h3><p>Every session's servers in one place. Click to open, or turn off.</p></li>
+    <li><h3>Look inside hidden browsers</h3><p>See live what Claude is doing in a browser it opened out of sight. You only watch, so nothing is disturbed.</p></li>
+    <li><h3>Turn off with one click</h3><p>Stop one browser, tab or server, and leave the rest of the session alone.</p></li>
+    <li><h3>Turn off everything idle</h3><p>One button for all that is left over. You see the list first.</p></li>
+    <li><h3>Two ways to look, three to sort</h3><p>By session or each process on its own, by memory, CPU or GPU.</p></li>
+    <li><h3>Apps outside Claude</h3><p>Safari, Chrome, macOS and security software in their own section. Quit your own apps from there.</p></li>
+    <li><h3>Why the fan is running</h3><p>A sign appears when it does, with the reason and the two things causing most of it.</p></li>
+    <li><h3>History</h3><p>What Claude and your other apps used over the last hour, day, week or month.</p></li>
+    <li><h3>Alerts</h3><p>A notification when memory really runs short, or when something idle stays busy.</p></li>
+    <li><h3>Automatic cleanup</h3><p>If you turn it on, things nobody has used for an hour are closed for you. You choose how long.</p></li>
+  </ul>
 </section>
 
 <section id="install">
