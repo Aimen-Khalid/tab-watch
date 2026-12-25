@@ -4,7 +4,7 @@
 
 A free Mac app that shows what every Claude session is using: memory, CPU and GPU, with its tabs, hidden browsers and servers. You can turn off just the ones you don't need.
 
-**[Download for Mac](https://github.com/Aimen-Khalid/tab-watch/releases/latest/download/Tab-Watch.zip)** · [Website](https://aimen-khalid.github.io/tab-watch/) · macOS 14 or newer
+**[Download for Mac](https://github.com/Aimen-Khalid/tab-watch/releases/latest/download/Tab-Watch.zip)** · [Website](https://aimenkhalid.com/tabwatch/) · macOS 14 or newer
 
 ![Tab Watch showing sessions with their browsers, tabs and servers](docs/img/sessions.png)
 
