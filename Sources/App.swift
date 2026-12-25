@@ -122,6 +122,22 @@ import UserNotifications
         }
     }
 
+    /// Turns off everything a session runs, then looks again and once more takes what came back.
+    func end(_ g: Group) {
+        let key = "end-" + g.id
+        note = nil; closing.insert(key)
+        Task {
+            await refresh()
+            let first = snap?.groups.first { $0.id == g.id }, before = first?.memory ?? g.memory
+            var now = first
+            for _ in 0..<2 { guard let n = now, n.canEnd else { break }; _ = await Scanner.end(n); await refresh(); now = snap?.groups.first { $0.id == g.id } }
+            closing.remove(key)
+            let left = now.map { $0.canEnd ? $0.items.count + ($0.engine.isEmpty ? 0 : 1) : 0 } ?? 0
+            note = left == 0 ? "Everything in \(g.title) is off. It was using about \(size(before)). The conversation is kept, so you can archive it now."
+                : "\(left) of \(g.title)'s programs would not close. Try again, or quit Claude to close them."
+        }
+    }
+
     func quit(_ o: Outside) {
         note = nil; closing.insert(o.id)
         Task {
@@ -154,7 +170,7 @@ import UserNotifications
     var suggestion: Policy.Suggestion? { snap.flatMap { Policy.suggestion(in: $0, pins: pins, now: Date()) } }
 }
 
-struct Pending: Identifiable { let id = UUID(); let title: String; let message: String; let items: [Item]; var session: Group? = nil; var outside: Outside? = nil }
+struct Pending: Identifiable { let id = UUID(); let title: String; let message: String; let items: [Item]; var session: Group? = nil; var outside: Outside? = nil; var ending = false }
 
 struct ContentView: View {
     @ObservedObject var model: Model
@@ -178,7 +194,8 @@ struct ContentView: View {
         }
         .frame(minWidth: 620, minHeight: 420)
         .alert(pending?.title ?? "", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending) { p in
-            if let g = p.session { Button("Free memory") { model.free(g) } }
+            if let g = p.session, p.ending { Button("Turn off everything", role: .destructive) { model.end(g) } }
+            else if let g = p.session { Button("Free memory") { model.free(g) } }
             else if let o = p.outside { Button(o.kind == .app ? "Quit \(o.name)" : "Turn off") { model.quit(o) } }
             else { Button("Turn off", role: .destructive) { model.turnOff(p.items) } }
             Button("Cancel", role: .cancel) {}
@@ -467,6 +484,12 @@ struct ContentView: View {
                 if g.gpu >= 1 || model.sortBy == .gpu { Text("\(Int((g.gpu).rounded()))% GPU").font(.callout).foregroundStyle(.secondary).monospacedDigit() }
                 Text("\(Int(g.average.rounded()))% CPU").font(.callout).foregroundStyle(.secondary).monospacedDigit()
                 Text(size(g.memory)).font(.headline).monospacedDigit()
+                if g.canEnd {
+                    let busy = model.closing.contains("end-" + g.id)
+                    Button(busy ? "Closing" : "Turn off all") { confirmEnd(g) }.disabled(busy).fixedSize()
+                        .help("For when you are done with this session. Turns off its browsers, tabs, servers and its own program. The conversation is kept.")
+                        .accessibilityLabel("Turn off everything in \(g.title)")
+                }
                 if g.id.hasPrefix("local_") {
                     Button { if let u = URL(string: "claude://claude.ai/epitaxy/\(g.id)") { NSWorkspace.shared.open(u) } } label: { Image(systemName: "arrow.up.forward.app") }
                         .buttonStyle(.borderless).help("Open this session in Claude").accessibilityLabel("Open \(g.title) in Claude")
@@ -581,6 +604,18 @@ struct ContentView: View {
             model.turnOff(items); return            // nothing is using it, so no question is needed
         }
         pending = Pending(title: "Turn off \(one?.title ?? "\(items.count) small servers")?", message: m, items: items)
+    }
+
+    private func confirmEnd(_ g: Group) {
+        var m = g.state == .working ? "This session is working now. It will stop in the middle of what it is doing.\n\n" : ""
+        func count(_ k: Kind, _ one: String, _ many: String) -> String? { let n = g.items.filter { $0.kind == k }.count; return n == 0 ? nil : n == 1 ? "1 " + one : "\(n) " + many }
+        let what = [count(.chrome, "background browser", "background browsers"), count(.tab, "tab", "tabs"), count(.server, "server", "servers"), g.engine.isEmpty ? nil : "its own program"].compactMap { $0 }
+        m += "Turns off " + what.formatted(.list(type: .and)) + ", about \(size(g.memory))."
+        if g.items.contains(where: { $0.needed || $0.connected > 0 }) { m += " Another page or session may be using one of its servers." }
+        if g.items.contains(where: { model.isPinned($0, g) }) { m += " This includes something you chose to keep." }
+        if g.items.contains(where: \.guess) { m += " One link to this session is a best guess." }
+        m += "\n\nThe conversation is kept. Timers and repeating tasks set inside this session will stop."
+        pending = Pending(title: "Turn off everything in \(g.title)?", message: m, items: [], session: g, ending: true)
     }
 
     private func confirmIdle() {

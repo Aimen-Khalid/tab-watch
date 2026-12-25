@@ -35,6 +35,8 @@ struct Group: Identifiable {
     var engine: [Item.Part] = []     // the session's Claude program first, then what it started
     var runsCommand = false          // it still has a command going in the background
     /// Only a quiet session with nothing open: then closing its program loses nothing but the memory it holds.
+    /// A real session with anything of its own running.
+    var canEnd: Bool { state != .unknown && !(engine.isEmpty && items.isEmpty) }
     var canFree: Bool { state == .idle && items.isEmpty && !runsCommand && !engine.isEmpty }
     var items: [Item] = []
     var otherMemory: UInt64 = 0      // the session's own engine and helpers
@@ -374,6 +376,21 @@ final class Scanner {
         guard !alive(main) else { return false }
         for p in g.engine.dropFirst() where alive(p) { kill(p.pid, SIGTERM) }
         return true
+    }
+
+    /// Everything a session runs, for somebody who is done with it. Its own program goes first, so that it cannot open anything again.
+    static func end(_ g: Group) async -> Bool {
+        func left(_ parts: [Item.Part]) -> [Item.Part] { parts.filter { Sys.identity($0.pid)?.start == $0.start } }
+        if let main = g.engine.first {
+            kill(main.pid, SIGTERM)                                             // it gets eight seconds to finish saving
+            for _ in 0..<40 { if left([main]).isEmpty { break }; try? await Task.sleep(nanoseconds: 200_000_000) }
+            for p in left(g.engine) { kill(p.pid, p.pid == main.pid ? SIGKILL : SIGTERM) }
+        }
+        await withTaskGroup(of: Void.self) { t in for i in g.items { t.addTask { _ = await turnOff(i) } } }
+        for _ in 0..<10 { if left(g.engine).isEmpty { break }; try? await Task.sleep(nanoseconds: 200_000_000) }
+        for p in left(g.engine) { kill(p.pid, SIGKILL) }
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        return left(g.engine + g.items.flatMap(\.parts)).isEmpty
     }
 
     /// Asks it and everything under it to close, then forces what is left after two seconds. Checks start times every time.
