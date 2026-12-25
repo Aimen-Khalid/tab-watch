@@ -14,6 +14,8 @@ A free Mac app that shows what every Claude session is using: memory, CPU and GP
 
 Claude sessions open browsers to test and photograph pages. Many are hidden, and some stay open after the work is done. With a few sessions running, your Mac gets hot and slow, and Activity Monitor only shows a long list of "Claude Helper" and "Google Chrome".
 
+You don't have to restart, which would stop every session in the middle of its work: Tab Watch shows exactly what is using your Mac, and shuts down just that part.
+
 Tab Watch tells you:
 
 - **Which session** a browser, tab or server belongs to.

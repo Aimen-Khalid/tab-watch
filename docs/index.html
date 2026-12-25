@@ -72,6 +72,9 @@ section{padding:76px 0;border-top:1px solid var(--line)}
 .servers span.url+em{display:block;font-style:normal;color:var(--soft);font-size:.86rem}
 .all{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px 40px;margin-top:42px;padding:0;list-style:none}
 .all p{color:var(--soft);margin-top:6px;font-size:.98rem}
+.versus{width:100%;border-collapse:collapse;margin-top:36px;font-size:1rem}
+.versus th,.versus td{text-align:left;vertical-align:top;padding:15px 22px 15px 0;border-bottom:1px solid var(--line)}
+.versus thead th{font-weight:650}.versus tbody th{font-weight:600;width:27%}.versus td{color:var(--soft);width:36.5%}.versus td:last-child{color:var(--ink)}
 .steps{counter-reset:s;list-style:none;padding:0;margin:34px 0 0;display:grid;gap:18px;max-width:46em}
 .steps li{counter-increment:s;display:grid;grid-template-columns:36px 1fr;gap:16px}
 .steps li::before{content:counter(s);width:36px;height:36px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;font-weight:650}
@@ -82,6 +85,7 @@ code{font:.88em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--tra
 .end .get{margin-top:26px}
 footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--soft);font-size:.92rem}
 @media(max-width:900px){.all,.servers{grid-template-columns:repeat(2,minmax(0,1fr))}.hero,.pair,.facts{grid-template-columns:minmax(0,1fr);gap:34px}.pair:nth-of-type(even)>div:first-child{order:0}.hero{padding:28px 0 60px}section{padding:58px 0}}
+@media(max-width:700px){.versus thead{display:none}.versus tr{display:block;padding:16px 0;border-bottom:1px solid var(--line)}.versus th,.versus tbody th,.versus td{display:block;width:auto;border:0;padding:3px 0}.versus td::before{content:attr(data-l) ": ";font-weight:600;color:var(--ink)}}
 @media(max-width:560px){.all,.servers{grid-template-columns:minmax(0,1fr)}nav a:not(.keep){display:none}.demo{padding:16px}.row{gap:10px}.meters{gap:10px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.bar i{transition:none}}
 </style>
@@ -93,7 +97,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--soft);fo
 <div class="hero">
   <div>
     <h1>Your fan is loud. See which Claude session is doing it.</h1>
-    <p class="lead">Each Claude session can open its own hidden browsers, tabs and servers, and forget them. Tab Watch shows what every one of them uses, and turns off only the ones you don't need.</p>
+    <p class="lead">Don't restart your Mac. Claude sessions open hidden browsers, tabs and servers, and forget them. Tab Watch shows exactly what is using your Mac, and shuts down just that part.</p>
     <a class="get" href="https://github.com/Aimen-Khalid/tab-watch/releases/latest/download/Tab-Watch.zip">Download for Mac</a>
     <p class="fine">Free. macOS 14 or newer. The first time you open it, macOS asks you to <a href="#install">approve it</a>.</p>
   </div>
@@ -111,6 +115,20 @@ footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--soft);fo
     <p class="tag">Try it: turn something off. This is a demo with made-up sessions.</p>
   </div>
 </div>
+
+<section id="fan">
+  <h2>Fan running? You don't have to restart</h2>
+  <p class="intro">When the Mac gets hot and slow, it is tempting to close browser tabs, give up and restart. That stops every session in the middle of its work. Activity Monitor can show you that a "Google Chrome Helper" is busy, but not whose it is.</p>
+  <table class="versus">
+    <thead><tr><th scope="col">What you want to know</th><th scope="col">Activity Monitor</th><th scope="col">Tab Watch</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">What is using the Mac?</th><td data-l="Activity Monitor">Hundreds of processes, many with the same name</td><td data-l="Tab Watch">Each session by name, with its browsers, tabs and servers</td></tr>
+      <tr><th scope="row">Can I close it safely?</th><td data-l="Activity Monitor">It doesn't know what Claude is doing</td><td data-l="Tab Watch">Shows if the session is working or idle, and warns you first</td></tr>
+      <tr><th scope="row">Why is the fan on?</th><td data-l="Activity Monitor">You compare the CPU and GPU lists yourself</td><td data-l="Tab Watch">One sentence, naming what causes most of it</td></tr>
+      <tr><th scope="row">What was left behind?</th><td data-l="Activity Monitor">No way to tell</td><td data-l="Tab Watch">Suggests what to turn off, or clears everything idle</td></tr>
+    </tbody>
+  </table>
+</section>
 
 <section id="servers">
   <h2>Never lose a dev server link again</h2>
