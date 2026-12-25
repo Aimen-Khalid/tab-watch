@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tab Watch for Claude: see which session is using your Mac</title>
+<meta name="description" content="A free Mac app that shows the memory, CPU and GPU of every Claude session, with its hidden browsers, tabs and servers, and lets you turn off just the ones you don't need.">
+<meta property="og:title" content="Tab Watch for Claude">
+<meta property="og:description" content="Your fan is loud. See which Claude session is doing it, and turn off just that part.">
+<meta property="og:image" content="https://aimen-khalid.github.io/tab-watch/img/share.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.png">
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#171b22;--soft:#59616e;--line:#dfe3e9;--blue:#1f6fd0;--orange:#f47230;--aqua:#00b894;--violet:#6a4ce2;--gray:#a3abb6;--track:#e8ebf0;--shadow:0 1px 2px rgb(20 30 50/.06),0 18px 50px -18px rgb(20 30 50/.25);color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#12151b;--panel:#1b1f27;--ink:#eef1f5;--soft:#a0a9b6;--line:#2c323d;--blue:#3b8df0;--track:#2a303a;--gray:#737c89;--shadow:0 1px 2px rgb(0 0 0/.4),0 18px 50px -18px rgb(0 0 0/.7)}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+a{color:var(--blue)}
+h1,h2,h3{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif;text-wrap:balance;margin:0}
+h1{font-size:clamp(2.5rem,5.6vw,4.3rem);line-height:1.03;letter-spacing:-.035em;font-weight:750}
+h2{font-size:clamp(1.75rem,3.4vw,2.6rem);line-height:1.1;letter-spacing:-.025em;font-weight:700}
+h3{font-size:1.18rem;letter-spacing:-.01em;font-weight:650}
+p{margin:0;text-wrap:pretty}
+nav{display:flex;align-items:center;gap:22px;padding:20px 0}
+nav b{display:flex;align-items:center;gap:10px;margin-right:auto;font-weight:650}
+nav img{width:30px;height:30px}
+nav a{color:var(--soft);text-decoration:none;font-size:.95rem}
+nav a:hover{color:var(--ink)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,470px);gap:56px;align-items:center;padding:52px 0 84px}
+.lead{font-size:1.2rem;color:var(--soft);margin:22px 0 30px;max-width:33em}
+.get{display:inline-flex;align-items:center;gap:10px;background:var(--blue);color:#fff;text-decoration:none;font-weight:650;font-size:1.08rem;padding:14px 24px;border-radius:12px}
+@media(prefers-color-scheme:dark){.get{color:#08111d}}
+.get:hover{filter:brightness(1.08)}
+:focus-visible{outline:3px solid var(--orange);outline-offset:3px;border-radius:8px}
+.fine{font-size:.92rem;color:var(--soft);margin-top:14px}
+.demo{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:22px}
+.demo header{display:flex;align-items:center;gap:16px}
+.fan{width:74px;height:74px;flex:none;color:var(--ink)}
+.rpm{font-size:1.9rem;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.1}
+.why{color:var(--soft);font-size:.92rem;min-height:2.9em}
+.meters{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0 18px}
+.meters span{font-size:.85rem;color:var(--soft)}
+.meters b{display:block;font-size:1.15rem;font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:4px;background:var(--track);overflow:hidden;margin-top:5px}
+.bar i{display:block;height:100%;background:var(--blue);border-radius:4px;transition:width .6s ease}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.row strong{display:block;font-weight:600;font-size:.97rem}
+.row small{color:var(--soft);display:flex;align-items:center;gap:6px;font-size:.83rem}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.row em{font-style:normal;font-variant-numeric:tabular-nums;font-size:.95rem}
+button{font:inherit;font-size:.9rem;font-weight:550;color:var(--ink);background:var(--track);border:0;border-radius:8px;padding:8px 13px;cursor:pointer;min-width:92px}
+button:hover{filter:brightness(.95)}
+.row.off strong,.row.off em{opacity:.45}
+.tag{font-size:.83rem;color:var(--soft);margin-top:10px}
+section{padding:76px 0;border-top:1px solid var(--line)}
+.intro{color:var(--soft);max-width:41em;margin-top:14px;font-size:1.08rem}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center;margin-top:60px}
+.pair:nth-of-type(even)>div:first-child{order:2}
+.pair p{color:var(--soft);margin-top:12px}
+.pair ul{color:var(--soft);padding-left:1.1em;margin:14px 0 0}
+.pair li{margin:6px 0}
+.shot{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--panel)}
+.steps{counter-reset:s;list-style:none;padding:0;margin:34px 0 0;display:grid;gap:18px;max-width:46em}
+.steps li{counter-increment:s;display:grid;grid-template-columns:36px 1fr;gap:16px}
+.steps li::before{content:counter(s);width:36px;height:36px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;font-weight:650}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 56px;margin-top:38px}
+.facts p{color:var(--soft);margin-top:6px}
+code{font:.88em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--track);padding:2px 6px;border-radius:5px;overflow-wrap:anywhere}
+.end{text-align:center}
+.end .get{margin-top:26px}
+footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--soft);font-size:.92rem}
+@media(max-width:900px){.hero,.pair,.facts{grid-template-columns:minmax(0,1fr);gap:34px}.pair:nth-of-type(even)>div:first-child{order:0}.hero{padding:28px 0 60px}section{padding:58px 0}}
+@media(max-width:560px){nav a:not(.keep){display:none}.demo{padding:16px}.row{gap:10px}.meters{gap:10px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Main"><b><img src="img/icon.png" alt="">Tab Watch for Claude</b><a href="#features">Features</a><a href="#install">Install</a><a class="keep" href="https://github.com/Aimen-Khalid/tab-watch">GitHub</a></nav>
+<main>
+<div class="hero">
+  <div>
+    <h1>Your fan is loud. See which Claude session is doing it.</h1>
+    <p class="lead">Each Claude session can open its own hidden browsers, tabs and servers, and forget them. Tab Watch shows what every one of them uses, and turns off only the ones you don't need.</p>
+    <a class="get" href="https://github.com/Aimen-Khalid/tab-watch/releases/latest/download/Tab-Watch.zip">Download for Mac</a>
+    <p class="fine">Free. macOS 14 or newer. The first time you open it, macOS asks you to <a href="#install">approve it</a>.</p>
+  </div>
+  <div class="demo" aria-label="Demo with made-up sessions">
+    <header>
+      <svg class="fan" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" stroke-opacity=".18" stroke-width="3"/><g id="blades" fill="currentColor"><path d="M50 46C40 34 40 14 54 10c10 4 8 24-1 36z"/><path d="M50 46C40 34 40 14 54 10c10 4 8 24-1 36z" transform="rotate(72 50 50)"/><path d="M50 46C40 34 40 14 54 10c10 4 8 24-1 36z" transform="rotate(144 50 50)"/><path d="M50 46C40 34 40 14 54 10c10 4 8 24-1 36z" transform="rotate(216 50 50)"/><path d="M50 46C40 34 40 14 54 10c10 4 8 24-1 36z" transform="rotate(288 50 50)"/><circle cx="50" cy="50" r="7"/></g></svg>
+      <div><div class="rpm"><span id="rpm">6,400</span> rpm</div><p class="why" id="why" aria-live="polite"></p></div>
+    </header>
+    <div class="meters">
+      <div><span>Memory</span><b id="m"></b><div class="bar"><i id="mb"></i></div></div>
+      <div><span>CPU</span><b id="c"></b><div class="bar"><i id="cb"></i></div></div>
+      <div><span>GPU</span><b id="g"></b><div class="bar"><i id="gb"></i></div></div>
+    </div>
+    <div id="rows"></div>
+    <p class="tag">Try it: turn something off. This is a demo with made-up sessions.</p>
+  </div>
+</div>
+
+<section id="features">
+  <h2>Made for working in several sessions at once</h2>
+  <p class="intro">One session is testing a page, another is taking screenshots, a third finished two hours ago. Activity Monitor shows a long list of "Claude Helper" and "Google Chrome". Tab Watch puts names to them.</p>
+
+  <div class="pair">
+    <div><h3>Everything sorted by session</h3><p>Each session gets a card with its tabs, hidden browsers and servers, whether it is working or idle, and the last thing it did in a browser.</p>
+    <ul><li>Sort by memory, CPU or GPU, by session or one by one.</li><li>Click an address to open it, or a session's name to go to it in Claude.</li><li>Where the link to a session is not certain, it says "Best guess".</li></ul></div>
+    <picture><source srcset="img/cards-dark.png" media="(prefers-color-scheme:dark)"><img class="shot" src="img/cards.png" alt="Session cards listing hidden browsers, tabs and servers with their CPU, GPU and memory" loading="lazy"></picture>
+  </div>
+
+  <div class="pair">
+    <div><h3>Why the fan is running, in one sentence</h3><p>Memory, CPU and GPU are shown the same way: what Claude uses, what everything else uses, and what is left. Beside them are the real fan speed and macOS's own reading of memory pressure.</p>
+    <ul><li>A clear sign appears when the fan can be heard, in the window and in the menu bar.</li><li>Names the programs doing most of the work.</li><li>Suggests the best thing to turn off, and how much that frees.</li></ul></div>
+    <picture><source srcset="img/top-dark.png" media="(prefers-color-scheme:dark)"><img class="shot" src="img/top.png" alt="Memory, CPU and GPU meters with the fan speed and the reason it is running" loading="lazy"></picture>
+  </div>
+
+  <div class="pair">
+    <div><h3>Turn off exactly one thing</h3><p>Close a single tab, hidden browser or server and leave the rest alone. If its session is still working, you are warned first.</p>
+    <ul><li><b>Free memory</b> closes an idle session's program and keeps the conversation. Send a message to carry on.</li><li><b>Keep</b> protects anything you want left open.</li><li>Automatic cleanup is off until you turn it on, and never touches a working session.</li><li>Your other apps are asked to quit normally, so they can offer to save.</li></ul></div>
+    <picture><source srcset="img/list-dark.png" media="(prefers-color-scheme:dark)"><img class="shot" src="img/list.png" alt="All processes in one list, sorted by GPU, with coloured session names and Turn off buttons" loading="lazy"></picture>
+  </div>
+
+  <div class="pair">
+    <div><h3>A record you can look back on</h3><p>One reading a minute, kept for 30 days on your Mac. See which session took what, and when the fan was busy.</p>
+    <ul><li>If your company's security software uses a lot of CPU, save a one-page PDF for your IT team. It leaves out your session and project names.</li><li>Save the numbers as a spreadsheet file.</li></ul></div>
+    <picture><source srcset="img/graphs-dark.png" media="(prefers-color-scheme:dark)"><img class="shot" src="img/graphs.png" alt="History graphs of CPU and GPU over three days" loading="lazy"></picture>
+  </div>
+</section>
+
+<section id="install">
+  <h2>Install it in a minute</h2>
+  <p class="intro">Tab Watch is not signed with a paid Apple developer account yet, so macOS stops it the first time. You approve it once.</p>
+  <ol class="steps">
+    <li><div><h3>Download and unzip</h3><p>Move <b>Tab Watch</b> to your Applications folder.</p></div></li>
+    <li><div><h3>Open it once</h3><p>macOS says it could not verify the app. Click <b>Done</b>.</p></div></li>
+    <li><div><h3>Approve it</h3><p>Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>. Scroll down and click <b>Open Anyway</b> beside Tab Watch.</p></div></li>
+    <li><div><h3>Leave it in the menu bar</h3><p>Closing the window keeps it recording. To start it with your Mac, turn on "Open when I log in" in its settings.</p></div></li>
+  </ol>
+  <p class="intro">Prefer not to approve a downloaded app? <a href="https://github.com/Aimen-Khalid/tab-watch#build-it-yourself">Build it yourself</a> with one command. On a work Mac, your IT team may need to allow it.</p>
+</section>
+
+<section>
+  <h2>Before you trust it with your Mac</h2>
+  <div class="facts">
+    <div><h3>Nothing leaves your Mac</h3><p>It has no account, no tracking and no server. The history stays in your own Library folder.</p></div>
+    <div><h3>What it reads</h3><p>The list of running programs, and the session names and browser steps Claude writes on your Mac. That is how it knows which browser belongs to which session.</p></div>
+    <div><h3>What it won't close</h3><p>macOS itself, Claude's own windows, and your company's security software have no off button.</p></div>
+    <div><h3>What it can't promise</h3><p>It relies on how Claude keeps its records, so a Claude update can break the matching until Tab Watch is updated. It has been tested on macOS 27 with an Apple chip. The Intel version is untested.</p></div>
+  </div>
+</section>
+
+<section class="end">
+  <h2>Find out what your sessions left running</h2>
+  <a class="get" href="https://github.com/Aimen-Khalid/tab-watch/releases/latest/download/Tab-Watch.zip">Download for Mac</a>
+  <p class="fine"><a href="https://github.com/Aimen-Khalid/tab-watch">Read the code</a> or <a href="https://github.com/Aimen-Khalid/tab-watch/issues">report a problem</a></p>
+</section>
+</main>
+<footer>Tab Watch is an independent project. It is not made, approved or supported by Anthropic. Claude is a trademark of Anthropic.</footer>
+</div>
+<script>
+const items=[
+ {n:'Hidden browser taking screenshots',s:'Checkout page',k:'var(--blue)',m:2.3,c:21,g:38},
+ {n:'3D viewer tab, idle for 2 hours',s:'Product viewer',k:'var(--orange)',m:3.1,c:12,g:29},
+ {n:'Hidden browser running tests',s:'Login tests',k:'var(--aqua)',m:1.4,c:16,g:9},
+ {n:'Dev server nobody is using',s:'Release notes',k:'var(--violet)',m:.9,c:9,g:0}],
+ base={m:7.4,c:9,g:6},$=id=>document.getElementById(id),still=matchMedia('(prefers-reduced-motion:reduce)');
+let speed=0,turn=0,last=0;
+const total=()=>items.reduce((t,i)=>i.off?t:{m:t.m+i.m,c:t.c+i.c,g:t.g+i.g},{...base});
+const goal=()=>{const t=total();return Math.round((1300+(t.c+t.g)*36)/50)*50};
+$('rows').innerHTML=items.map((i,k)=>`<div class="row"><div><strong>${i.n}</strong><small><span class="dot" style="background:${i.k}"></span>${i.s}</small></div><em>${i.m} GB</em><button data-k="${k}"></button></div>`).join('');
+function show(){
+ const t=total(),top=items.filter(i=>!i.off).sort((a,b)=>b.c+b.g-a.c-a.g)[0];
+ $('m').textContent=t.m.toFixed(1)+' GB';$('c').textContent=t.c+'%';$('g').textContent=t.g+'%';
+ $('mb').style.width=t.m/24*100+'%';$('cb').style.width=t.c+'%';$('gb').style.width=t.g+'%';
+ $('why').textContent=t.c+t.g>40&&top?`Most of the work: ${top.n.toLowerCase().replace('3d','3D')} (${top.s}).`:'The heavy work has stopped, so the fan is slowing down.';
+ document.querySelectorAll('.row').forEach((r,k)=>{r.classList.toggle('off',!!items[k].off);const b=r.querySelector('button');b.textContent=items[k].off?'Turn on':'Turn off';b.setAttribute('aria-label',b.textContent+' '+items[k].n)});
+ if(still.matches){speed=goal();$('rpm').textContent=speed.toLocaleString('en')}
+}
+$('rows').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=items[b.dataset.k];i.off=!i.off;show()});
+speed=goal();show();
+function spin(now){const d=Math.min(.05,(now-last)/1e3);last=now;if(!still.matches){speed+=(goal()-speed)*Math.min(1,d*1.3);turn=(turn+speed/7200*900*d)%360;$('blades').setAttribute('transform',`rotate(${turn.toFixed(1)} 50 50)`);$('rpm').textContent=(Math.round(speed/50)*50).toLocaleString('en')}requestAnimationFrame(spin)}
+requestAnimationFrame(spin);
+</script>
+</body>
+</html>
