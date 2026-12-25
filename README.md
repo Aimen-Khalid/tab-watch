@@ -104,3 +104,7 @@ History is kept in `~/Library/Application Support/Tab Watch`.
 ## Not an official app
 
 Tab Watch is an independent project. It is not made, approved or supported by Anthropic. Claude is a trademark of Anthropic.
+
+## License
+
+[MIT](LICENSE). You can use, change and share it, as long as you keep the copyright notice.
