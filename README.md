@@ -10,6 +10,8 @@ A free Mac app that shows what every Claude session is using: memory, CPU and GP
 
 *The sessions in these pictures are made up.*
 
+**[Watch the demo](https://aimenkhalid.com/tabwatch/#demo)** (6 minutes, with sound)
+
 ## Why it helps when you run several sessions
 
 Claude sessions open browsers to test and photograph pages. Many are hidden, and some stay open after the work is done. With a few sessions running, your Mac gets hot and slow, and Activity Monitor only shows a long list of "Claude Helper" and "Google Chrome".
