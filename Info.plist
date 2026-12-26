@@ -6,9 +6,12 @@
 <key>CFBundleExecutable</key><string>Tab Watch</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.1.0</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSDocumentsFolderUsageDescription</key><string>To show which git branch each session is working on. Only that is read.</string>
+<key>NSDesktopFolderUsageDescription</key><string>To show which git branch each session is working on. Only that is read.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>To show which git branch each session is working on. Only that is read.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>

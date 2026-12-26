@@ -19,20 +19,26 @@ enum SessionColor {
     }
 }
 
+extension Group {
+    /// Opens this session in its own app.
+    var link: URL? { id.hasPrefix("local_") ? URL(string: "claude://claude.ai/epitaxy/\(id)") : CodexRecords.link(id) }
+}
+
 struct SessionChip: View {
     let group: Group
     let color: Color
     var body: some View {
-        Button { if let u = URL(string: "claude://claude.ai/epitaxy/\(group.id)") { NSWorkspace.shared.open(u) } } label: {
+        Button { if let u = group.link { NSWorkspace.shared.open(u) } } label: {
             HStack(spacing: 5) {
                 Circle().fill(color).frame(width: 7, height: 7)
+                if group.tool == .codex { Text("Codex").opacity(0.65) }
                 Text(group.title).lineLimit(1).truncationMode(.tail)
             }
             .font(.caption.weight(.medium)).padding(.horizontal, 7).padding(.vertical, 2)
             .background(Capsule().fill(color.opacity(0.18)))
         }
-        .buttonStyle(.plain).disabled(!group.id.hasPrefix("local_")).frame(maxWidth: 230, alignment: .leading).fixedSize(horizontal: true, vertical: false)
-        .help(group.id.hasPrefix("local_") ? "\(group.title), \(group.state.rawValue.lowercased()). Click to open it in Claude." : group.title)
+        .buttonStyle(.plain).disabled(group.link == nil).frame(maxWidth: 230, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+        .help(group.link != nil ? "\(group.title), \(group.state.rawValue.lowercased()). Click to open it in \((group.tool ?? .claude).rawValue).\(group.places.first.map { " Branch: \($0.name)\($0.isWorktree ? ", worktree \($0.shortRoot)" : "")." } ?? "")" : group.title)
         .accessibilityLabel("Session \(group.title), \(group.state.rawValue)")
     }
 }

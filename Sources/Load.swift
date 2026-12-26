@@ -21,6 +21,7 @@ struct Load {
     var perPid: [pid_t: Double] = [:]
     var gpu: Double?            // the whole graphics chip, 0 to 100; nil where the Mac does not tell
     var claudeGPU = 0.0
+    var codex = 0.0, codexGPU = 0.0         // Codex's part, the same way
     var gpuPerPid: [pid_t: Double] = [:]
     var finished: [String: Double] = [:]    // by session: programs that came and went
     var all: [Busy] = []                    // everything of at least 1%, busiest first
@@ -111,7 +112,7 @@ final class LoadMeter {
         if path.hasSuffix("/log"), let parent, parent != "/sbin/launchd" { return describe(parent, parent: nil) }
         let base = (path as NSString).lastPathComponent, low = path.lowercased()
         if let name = Managed.name(path) { return (name, "Security or management software on this Mac") }
-        if base.hasPrefix("com.apple.WebKit") { return ("Web pages in Safari and other apps", "Outside Claude") }
+        if base.hasPrefix("com.apple.WebKit") { return ("Web pages in Safari and other apps", "Another app") }
         switch base {
         case "kernel_task": return ("macOS core", "Rises when the Mac is hot, to cool it down")
         case "WindowServer": return ("macOS screen drawing", "Draws every window")
@@ -129,12 +130,12 @@ final class LoadMeter {
         if base.hasPrefix("mds") || base.hasPrefix("mdworker") || base == "mdbulkimport" { return ("Spotlight", "Indexing files for search") }
         if low.contains("xprotect") { return ("macOS security check", "Scanning files") }
         if let r = path.range(of: ".app/") {
-            return (((String(path[..<r.lowerBound]) as NSString).lastPathComponent), "App outside Claude")
+            return (((String(path[..<r.lowerBound]) as NSString).lastPathComponent), "Another app")
         }
-        return (base, path.hasPrefix("/usr/") || path.hasPrefix("/System/") ? "Part of macOS" : "Program outside Claude")
+        return (base, path.hasPrefix("/usr/") || path.hasPrefix("/System/") ? "Part of macOS" : "Another program")
     }
 
-    /// `owned` names everything that belongs to Claude. The rest is grouped by app.
+    /// `owned` names everything that belongs to Claude or Codex. The rest is grouped by app.
     static func top(_ load: Load, names: [pid_t: String], parents: [pid_t: pid_t], owned: [pid_t: (name: String, detail: String, item: String?)]) -> (list: [Busy], all: [Busy], claude: Double) {
         var all: [String: Busy] = [:], claude = 0.0
         for (pid, percent) in load.perPid where percent > 0 || load.gpuPerPid[pid] ?? 0 > 0 {

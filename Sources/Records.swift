@@ -4,7 +4,7 @@ import Foundation
 final class LineTail {
     let path: String
     private var offset: UInt64 = 0
-    init(_ path: String) { self.path = path }
+    init(_ path: String, from: UInt64 = 0) { self.path = path; offset = from }
 
     func newLines(containing marker: String, _ body: (Data) -> Void) {
         let size = ((try? FileManager.default.attributesOfItem(atPath: path)[.size]) as? NSNumber)?.uint64Value ?? 0
@@ -50,7 +50,7 @@ final class Records {
     private let home = NSHomeDirectory()
     private lazy var appData = home + "/Library/Application Support/Claude/claude-code-sessions"
     private var tails: [String: LineTail] = [:]
-    private var titles: [String: (title: String, cli: String?, last: Date?)] = [:]
+    private var titles: [String: (title: String, cli: String?, last: Date?, opened: String?, worked: [String])] = [:]
     private var files: [String: String] = [:]        // session id -> its record file
     private var filesReadAt = Date.distantPast
     private(set) var opens: [PageOpen] = []
@@ -89,16 +89,17 @@ final class Records {
         }
     }
 
-    private func record(_ id: String) -> (title: String, cli: String?, last: Date?)? {
+    private func record(_ id: String) -> (title: String, cli: String?, last: Date?, opened: String?, worked: [String])? {
         indexFiles()
         if let t = titles[id] { return t }
         guard let f = files[id], let d = json(f), let t = d["title"] as? String else { return nil }
-        titles[id] = (t, d["cliSessionId"] as? String, (d["lastActivityAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) })
+        titles[id] = (t, d["cliSessionId"] as? String, (d["lastActivityAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }, d["cwd"] as? String, d["shellFolders"] as? [String] ?? [])
         return titles[id]
     }
 
     func title(_ id: String) -> String? { record(id)?.title }
     func lastActivity(_ id: String) -> Date? { record(id)?.last }
+    func folders(_ id: String) -> (opened: String?, worked: [String]) { record(id).map { ($0.opened, $0.worked) } ?? (nil, []) }
 
     /// Reads new browser steps. Files untouched since `since` (when Claude opened) cannot explain a page that is open now.
     func refresh(sessions: Set<String>, since: Date) {

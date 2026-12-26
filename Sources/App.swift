@@ -19,6 +19,9 @@ import UserNotifications
     @Published var showOutside = UserDefaults.standard.object(forKey: "showOutside") as? Bool ?? true { didSet { if saves { UserDefaults.standard.set(showOutside, forKey: "showOutside") } } }
     @Published var viewBy = ViewBy(rawValue: UserDefaults.standard.string(forKey: "viewBy") ?? "") ?? .session { didSet { if saves { UserDefaults.standard.set(viewBy.rawValue, forKey: "viewBy") } } }
     @Published var sortBy = SortBy(rawValue: UserDefaults.standard.string(forKey: "sortBy") ?? "") ?? .memory { didSet { if saves { UserDefaults.standard.set(sortBy.rawValue, forKey: "sortBy") } } }
+    @Published var who = Who(rawValue: UserDefaults.standard.string(forKey: "who") ?? "") ?? .both { didSet { if saves { UserDefaults.standard.set(who.rawValue, forKey: "who") } } }
+    /// The choice only counts while there is something of Codex to choose.
+    var shownWho: Who { snap?.hasCodex == true ? who : .both }
     private(set) var colors = UserDefaults.standard.dictionary(forKey: "colors") as? [String: Int] ?? [:]
     func color(_ g: Group) -> Color { g.id == Scanner.unlinked ? .gray : SessionColor.all[(colors[g.id] ?? 0) % SessionColor.all.count] }
     func recolor(_ s: Snapshot) {
@@ -90,7 +93,7 @@ import UserNotifications
     private func sendAlert(_ s: Snapshot) {
         var body = ""
         if let g = s.groups.first {
-            body = "Claude holds \(size(s.total)). \(g.title) uses the most, \(size(g.memory))." + (Policy.suggestion(in: s, pins: pins, now: Date()).map { " \($0.text)" } ?? "")
+            body = "Claude holds \(size(s.total))\(s.hasCodex ? " and Codex \(size(s.codexTotal))" : ""). \(g.title) uses the most, \(size(g.memory))." + (Policy.suggestion(in: s, pins: pins, now: Date()).map { " \($0.text)" } ?? "")
         }
         notify(id: "limit", title: s.pressure == .short ? "Your Mac has too little memory" : "Memory is getting tight", body: body) { self.watch.sent() }
     }
@@ -133,8 +136,9 @@ import UserNotifications
             for _ in 0..<2 { guard let n = now, n.canEnd else { break }; _ = await Scanner.end(n); await refresh(); now = snap?.groups.first { $0.id == g.id } }
             closing.remove(key)
             let left = now.map { $0.canEnd ? $0.items.count + ($0.engine.isEmpty ? 0 : 1) : 0 } ?? 0
-            note = left == 0 ? "Everything in \(g.title) is off. It was using about \(size(before)). The conversation is kept, so you can archive it now."
-                : "\(left) of \(g.title)'s programs would not close. Try again, or quit Claude to close them."
+            let n0 = g.shared && now?.state == .working ? " Codex is still working in it and may start something new." : ""
+            note = left == 0 ? "Everything in \(g.title) is off. It was using about \(size(before)). The conversation is kept, so you can archive it now.\(n0)"
+                : "\(left) of \(g.title)'s programs would not close, or came back. Try again, or quit \((g.tool ?? .claude).rawValue) to close them."
         }
     }
 
@@ -226,30 +230,33 @@ struct ContentView: View {
                 Spacer()
             }.lineLimit(1)
             HStack(alignment: .top, spacing: 24) {
-                let all = Double(Sys.physicalMemory), used = Double(s.mac.used), mine = Double(s.claudeInMemory)
-                gauge("Memory", used: size(s.mac.used), of: "of \(size(Sys.physicalMemory)) used", claude: size(s.claudeInMemory), other: size(s.mac.used - s.claudeInMemory), free: size(s.mac.free),
-                      parts: (mine / all, (used - mine) / all), hot: s.pressure == .short,
-                      note: s.squeezed > 256 << 20 ? "Claude has at least \(size(s.squeezed)) more that is squeezed or on the disk" : nil)
-                let whole = min(s.load.whole, 100), part = min(s.load.claude, whole)
-                gauge("CPU", used: "\(Int(whole.rounded()))%", of: "used", claude: "\(Int(part.rounded()))%", other: "\(Int(whole.rounded()) - Int(part.rounded()))%", free: "\(100 - Int(whole.rounded()))%",
-                      parts: (part / 100, (whole - part) / 100), hot: false, note: nil)
+                let all = Double(Sys.physicalMemory), used = Double(s.mac.used), mine = Double(s.claudeInMemory), theirs = Double(s.codexInMemory)
+                let squeezed = [s.squeezed > 256 << 20 ? "Claude \(size(s.squeezed))" : nil, s.squeezedCodex > 256 << 20 ? "Codex \(size(s.squeezedCodex))" : nil].compactMap { $0 }
+                gauge("Memory", used: size(s.mac.used), of: "of \(size(Sys.physicalMemory)) used", claude: size(s.claudeInMemory), codex: s.hasCodex ? size(s.codexInMemory) : nil, other: size(s.mac.used - s.claudeInMemory - s.codexInMemory), free: size(s.mac.free),
+                      parts: (mine / all, theirs / all, (used - mine - theirs) / all), hot: s.pressure == .short,
+                      note: squeezed.isEmpty ? nil : s.hasCodex ? "Squeezed or on the disk, at least: \(squeezed.joined(separator: ", "))" : "Claude has at least \(size(s.squeezed)) more that is squeezed or on the disk")
+                let whole = min(s.load.whole, 100), part = min(s.load.claude, whole), part2 = min(s.load.codex, whole - part)
+                gauge("CPU", used: "\(Int(whole.rounded()))%", of: "used", claude: "\(Int(part.rounded()))%", codex: s.hasCodex ? "\(Int(part2.rounded()))%" : nil, other: "\(max(0, Int(whole.rounded()) - Int(part.rounded()) - Int(part2.rounded())))%", free: "\(100 - Int(whole.rounded()))%",
+                      parts: (part / 100, part2 / 100, (whole - part - part2) / 100), hot: false, note: nil)
                 if let g = s.load.gpu {
-                    let mineGPU = min(s.load.claudeGPU, g), untraced = max(0, g - s.load.gpuPerPid.values.reduce(0, +))
-                    gauge("GPU, graphics chip", used: "\(Int(g.rounded()))%", of: "used", claude: "\(Int(mineGPU.rounded()))%", other: "\(Int(g.rounded()) - Int(mineGPU.rounded()))%", free: "\(100 - Int(g.rounded()))%",
-                          parts: (mineGPU / 100, (g - mineGPU) / 100), hot: false, note: untraced >= 10 ? "\(Int(untraced.rounded()))% of it can't be traced to a program" : nil)
+                    let mineGPU = min(s.load.claudeGPU, g), codexGPU = min(s.load.codexGPU, g - mineGPU), untraced = max(0, g - s.load.gpuPerPid.values.reduce(0, +))
+                    gauge("GPU, graphics chip", used: "\(Int(g.rounded()))%", of: "used", claude: "\(Int(mineGPU.rounded()))%", codex: s.hasCodex ? "\(Int(codexGPU.rounded()))%" : nil, other: "\(max(0, Int(g.rounded()) - Int(mineGPU.rounded()) - Int(codexGPU.rounded())))%", free: "\(100 - Int(g.rounded()))%",
+                          parts: (mineGPU / 100, codexGPU / 100, (g - mineGPU - codexGPU) / 100), hot: false, note: untraced >= 10 ? "\(Int(untraced.rounded()))% of it can't be traced to a program" : nil)
                 }
             }
-            Text(s.squeezed > 256 << 20 ? "What Claude's \(size(s.total)) is, with the squeezed part" : "What Claude's \(size(s.total)) is").font(.callout).foregroundStyle(.secondary).padding(.top, 2)
+            let who = model.shownWho, whole = (who == .codex ? 0 : s.total) + (who == .claude ? 0 : s.codexTotal), squeezedPart = (who == .codex ? 0 : s.squeezed) + (who == .claude ? 0 : s.squeezedCodex)
+            Text("What \(who == .codex ? "Codex's" : who == .both && s.hasCodex ? "Claude's and Codex's" : "Claude's") \(size(whole)) is\(squeezedPart > 256 << 20 ? ", with the squeezed part" : "")").font(.callout).foregroundStyle(.secondary).padding(.top, 2)
             let parts: [(String, UInt64, Color)] = [
-                ("Browser tabs (\(s.count(.tab)))", s.sum(.tab), .blue),
-                ("Tab graphics, shared", s.graphicsMemory, .cyan),
-                ("Background browsers (\(s.count(.chrome)))", s.sum(.chrome), .orange),
-                ("Servers (\(s.count(.server)))", s.sum(.server), .green),
-                ("Claude and sessions", s.appMemory + s.sessionMemory, .gray)]
+                ("Browser tabs (\(s.count(.tab, who)))", s.sum(.tab, who), .blue),
+                ("Tab graphics, shared", (who == .codex ? 0 : s.graphicsMemory) + (who == .claude ? 0 : s.codex.graphicsMemory), .cyan),
+                ("Background browsers (\(s.count(.chrome, who)))", s.sum(.chrome, who), .orange),
+                ("Servers (\(s.count(.server, who)))", s.sum(.server, who), .green),
+                ("Claude and sessions", who == .codex ? 0 : s.appMemory + s.sessionMemory(.claude), .gray),
+                ("Codex and sessions", who == .claude ? 0 : s.codex.memory + s.sessionMemory(.codex), .chartCodex)].filter { $0.0 != (who == .codex ? "Claude and sessions" : who == .claude || !s.hasCodex ? "Codex and sessions" : "") }
             GeometryReader { g in
                 HStack(spacing: 2) {
                     ForEach(parts.filter { $0.1 > 0 }, id: \.0) { p in
-                        Rectangle().fill(p.2).frame(width: max(2, (g.size.width - 8) * Double(p.1) / Double(max(s.total, 1))))
+                        Rectangle().fill(p.2).frame(width: max(2, (g.size.width - 8) * Double(p.1) / Double(max(whole, 1))))
                     }
                 }
             }.frame(height: 10).clipShape(RoundedRectangle(cornerRadius: 4)).accessibilityHidden(true)
@@ -294,7 +301,7 @@ struct ContentView: View {
     }
 
     /// How much is used, whose it is, and how much is free, the same way for memory and CPU.
-    private func gauge(_ name: String, used: String, of: String, claude: String, other: String, free: String, parts: (Double, Double), hot: Bool, note: String?) -> some View {
+    private func gauge(_ name: String, used: String, of: String, claude: String, codex: String?, other: String, free: String, parts: (Double, Double, Double), hot: Bool, note: String?) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(name).font(.headline)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -304,12 +311,13 @@ struct ContentView: View {
             GeometryReader { g in
                 HStack(spacing: 2) {
                     if parts.0 > 0 { Rectangle().fill(Color.chartClaude).frame(width: max(2, g.size.width * parts.0 - 2)) }
-                    if parts.1 > 0 { Rectangle().fill(Color.chartGray).frame(width: max(2, g.size.width * parts.1 - 2)) }
+                    if parts.1 > 0 { Rectangle().fill(Color.chartCodex).frame(width: max(2, g.size.width * parts.1 - 2)) }
+                    if parts.2 > 0 { Rectangle().fill(Color.chartGray).frame(width: max(2, g.size.width * parts.2 - 2)) }
                     Rectangle().fill(Color.secondary.opacity(0.15))
                 }
             }.frame(height: 10).clipShape(RoundedRectangle(cornerRadius: 4)).accessibilityHidden(true)
             HStack(spacing: 12) {
-                share("Claude", claude, .chartClaude, hot: hot); share("Other", other, .chartGray, hot: false); share(name == "Memory" ? "Free" : "Idle", free, .secondary.opacity(0.3), hot: false)
+                share("Claude", claude, .chartClaude, hot: hot); if let codex { share("Codex", codex, .chartCodex, hot: hot) }; share("Other", other, .chartGray, hot: false); share(name == "Memory" ? "Free" : "Idle", free, .secondary.opacity(0.3), hot: false)
             }.font(.callout)
             if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
         }.frame(maxWidth: .infinity, alignment: .topLeading)
@@ -370,23 +378,26 @@ struct ContentView: View {
 
     private func list(_ s: Snapshot) -> some View {
         VStack(spacing: 12) {
-            if !s.claudeRunning { Text("Claude is not open.").foregroundStyle(.secondary) }
+            if !s.claudeRunning, model.shownWho != .codex { Text("Claude is not open.").foregroundStyle(.secondary) }
+            if s.hasCodex {
+                HStack { Picker("Sessions of", selection: $model.who) { ForEach(Who.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).fixedSize().help("Whose sessions to show below"); Spacer() }
+            }
             HStack(spacing: 14) {
                 Picker("Show", selection: $model.viewBy) { ForEach(ViewBy.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).fixedSize()
                 Picker("Highest first", selection: $model.sortBy) { ForEach(SortBy.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).fixedSize()
-                Toggle("Outside Claude", isOn: $model.showOutside).toggleStyle(.checkbox).help("Also list apps and programs that do not belong to Claude")
+                Toggle(s.hasCodex ? "Outside both" : "Outside Claude", isOn: $model.showOutside).toggleStyle(.checkbox).help("Also list apps and programs that do not belong to \(s.hasCodex ? "Claude or Codex" : "Claude")")
                 Spacer()
             }
-            let key = model.viewBy.rawValue + model.sortBy.rawValue
+            let who = model.shownWho, key = model.viewBy.rawValue + model.sortBy.rawValue + who.rawValue
             if model.viewBy == .session {
-                let cards = Rows.hold(Rows.cards(s, by: model.sortBy, outside: model.showOutside), hold.current(key))
+                let cards = Rows.hold(Rows.cards(s, by: model.sortBy, outside: model.showOutside, who: who), hold.current(key))
                 LazyVStack(spacing: 12) {
                     ForEach(cards) { c in
-                        switch c.what { case .session(let g): card(g); case .outside(let l): outsideCard(l) }
+                        switch c.what { case .session(let g): card(g); case .codexApp(let c): codexCard(c); case .outside(let l): outsideCard(l) }
                     }
                 }.onContinuousHover { if case .active = $0 { hold.touch(key, cards.map(\.id)) } else { hold.release() } }
             } else {
-                let list = Rows.hold(Rows.single(s, by: model.sortBy, outside: model.showOutside), hold.current(key))
+                let list = Rows.hold(Rows.single(s, by: model.sortBy, outside: model.showOutside, who: who), hold.current(key))
                 LazyVStack(alignment: .leading, spacing: 10) { ForEach(list) { r in single(r) } }
                     .padding(14)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
@@ -404,24 +415,48 @@ struct ContentView: View {
         case .helpers(let l): if let g = r.group { helpers(l, g, named: true) }
         case .session: if let g = r.group { engine(g, named: true) }
         case .outside(let o): outsideRow(o, chip: true).padding(.horizontal, 8).padding(.vertical, 5).background(RoundedRectangle(cornerRadius: 7).fill(Self.outsideTint)).padding(.horizontal, -8)
-        case .app(let name, let detail):
+        case .app(let name, let detail, let quit):
             HStack(spacing: 10) {
                 Image(systemName: "app").frame(width: 20).foregroundStyle(.secondary).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) { Text(name); Text(detail).font(.caption).foregroundStyle(.secondary) }
                 Spacer(minLength: 8)
                 work(r.average, r.gpu)
                 Text(size(r.memory)).monospacedDigit().frame(width: 66, alignment: .trailing)
-                Color.clear.frame(width: 106, height: 1)
+                if let quit { quitCodex(quit).fixedSize().frame(width: 106, alignment: .trailing) } else { Color.clear.frame(width: 106, height: 1) }
             }
         }
     }
 
     static let outsideTint = Color(light: 0xf3effb, dark: 0x2a2536)
 
+    private func quitCodex(_ o: Outside) -> some View {
+        Button(model.closing.contains(o.id) ? "Closing" : "Quit Codex") {
+            pending = Pending(title: "Quit Codex?", message: "Closes the app with all of its sessions, like Command-Q. Anything it is working on stops. Your conversations are kept.", items: [], outside: o)
+        }.disabled(model.closing.contains(o.id))
+    }
+
+    /// The app behind all Codex sessions. Its memory cannot be divided between them.
+    private func codexCard(_ c: CodexApp) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Codex app").font(.headline)
+                Text("Its windows, and the one program that runs all Codex sessions").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            if c.gpu + c.graphicsGPU >= 1 || model.sortBy == .gpu { Text("\(Int((c.gpu + c.graphicsGPU).rounded()))% GPU").font(.callout).foregroundStyle(.secondary).monospacedDigit() }
+            Text("\(Int((c.average + c.graphicsAverage).rounded()))% CPU").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+            Text(size(c.memory + c.graphicsMemory)).font(.headline).monospacedDigit()
+            if let o = c.asApp { quitCodex(o).fixedSize() }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(nsColor: .separatorColor)))
+    }
+
     private func outsideCard(_ list: [Outside]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Text("Outside Claude").font(.headline)
+                Text(model.snap?.hasCodex == true ? "Outside Claude and Codex" : "Outside Claude").font(.headline)
                 Text("Your other apps, macOS and security software").font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
                 if list.reduce(0) { $0 + $1.gpu } >= 1 || model.sortBy == .gpu { Text("\(Int((list.reduce(0) { $0 + $1.gpu }).rounded()))% GPU").font(.callout).foregroundStyle(.secondary).monospacedDigit() }
@@ -441,7 +476,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(o.name).lineLimit(1).truncationMode(.middle)
                 HStack(spacing: 6) {
-                    if chip { Text("Outside Claude").font(.caption.weight(.medium)).padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(Color(light: 0xe0d6f5, dark: 0x463b61))).fixedSize() }
+                    if chip { Text("Outside").font(.caption.weight(.medium)).padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(Color(light: 0xe0d6f5, dark: 0x463b61))).fixedSize() }
                     Text(o.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }.help(o.detail)
@@ -474,6 +509,7 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 Circle().fill(model.color(g)).frame(width: 10, height: 10).accessibilityHidden(true)
                 Text(g.title).font(.headline).lineLimit(1)
+                if model.snap?.hasCodex == true, let t = g.tool { Text(t.rawValue).font(.caption.weight(.medium)).padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill((t == .codex ? Color.chartCodex : .chartClaude).opacity(0.18))).fixedSize() }
                 if g.state != .unknown {
                     HStack(spacing: 4) {
                         Circle().fill(g.state == .working ? Color.green : Color.secondary.opacity(0.5)).frame(width: 7, height: 7)
@@ -487,20 +523,22 @@ struct ContentView: View {
                 if g.canEnd {
                     let busy = model.closing.contains("end-" + g.id)
                     Button(busy ? "Closing" : "Turn off all") { confirmEnd(g) }.disabled(busy).fixedSize()
-                        .help("For when you are done with this session. Turns off its browsers, tabs, servers and its own program. The conversation is kept.")
+                        .help("For when you are done with this session. Turns off its browsers, tabs, servers and \(g.shared ? "commands" : "its own program"). The conversation is kept.")
                         .accessibilityLabel("Turn off everything in \(g.title)")
                 }
-                if g.id.hasPrefix("local_") {
-                    Button { if let u = URL(string: "claude://claude.ai/epitaxy/\(g.id)") { NSWorkspace.shared.open(u) } } label: { Image(systemName: "arrow.up.forward.app") }
-                        .buttonStyle(.borderless).help("Open this session in Claude").accessibilityLabel("Open \(g.title) in Claude")
+                if let u = g.link {
+                    Button { NSWorkspace.shared.open(u) } label: { Image(systemName: "arrow.up.forward.app") }
+                        .buttonStyle(.borderless).help("Open this session in \((g.tool ?? .claude).rawValue)").accessibilityLabel("Open \(g.title) in \((g.tool ?? .claude).rawValue)")
                 }
             }
+            if let p = g.places.first { place(p, others: Array(g.places.dropFirst())) }
             if let st = g.step { Text("Last browser step: \(st)").font(.callout).foregroundStyle(.secondary) }
             ForEach(rows) { i in row(i, g) }
             if !folded.isEmpty {
                 helpers(folded, g, named: false)
             }
             if g.otherMemory > 0 { engine(g, named: false) }
+            else if g.shared, g.items.isEmpty { Text("Nothing of its own is open. The session runs inside the Codex app.").font(.callout).foregroundStyle(.secondary) }
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
@@ -556,16 +594,32 @@ struct ContentView: View {
         }
     }
 
+    /// The branch a session works on, and the folder when that is a worktree.
+    private func place(_ p: Place, others: [Place]) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.triangle.branch").foregroundStyle(.secondary).accessibilityHidden(true)
+            Text(p.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).textSelection(.enabled).layoutPriority(1)
+            Text("in \(p.project)").foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            if p.isWorktree {
+                Button { NSWorkspace.shared.open(URL(fileURLWithPath: p.root)) } label: { Text("Worktree \(p.shortRoot)").lineLimit(1).truncationMode(.middle) }
+                    .buttonStyle(.link).help("Open \(p.shortRoot) in Finder")
+                Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(p.root, forType: .string) } label: { Image(systemName: "doc.on.doc") }
+                    .buttonStyle(.borderless).help("Copy the path").accessibilityLabel("Copy the worktree path")
+            }
+            if !others.isEmpty { Text("and \(others.count) more").foregroundStyle(.secondary).fixedSize().help(others.map { "\($0.name), \($0.shortRoot)" }.joined(separator: "\n")) }
+        }.font(.callout)
+    }
+
     private func engine(_ g: Group, named: Bool) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "bubble.left").frame(width: 20).foregroundStyle(.secondary).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("The session itself")
+                Text(g.shared ? "Commands it runs" : "The session itself")
                 HStack(spacing: 6) {
                     if named { SessionChip(group: g, color: model.color(g)) }
-                    Text(g.state == .working ? "Claude working in this session" : "Claude kept ready for your next message").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(g.shared ? "\(g.engine.count) small program\(g.engine.count == 1 ? "" : "s"). The session itself runs inside the Codex app" : g.state == .working ? "\((g.tool ?? .claude).rawValue) working in this session" : "\((g.tool ?? .claude).rawValue) kept ready for your next message").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-            }.help("The Claude program and small helpers behind this session. When the session is idle with nothing open, Free memory closes them and keeps the conversation.")
+            }.help(g.tool == .codex ? "What this session has started and what is still running." : "The Claude program and small helpers behind this session. When the session is idle with nothing open, Free memory closes them and keeps the conversation.")
             Spacer(minLength: 8)
             work((g.otherAverage + g.finished), g.otherGPU)
             Text(size(g.otherMemory)).monospacedDigit().frame(width: 66, alignment: .trailing)
@@ -583,8 +637,8 @@ struct ContentView: View {
     static func about(_ i: Item) -> String {
         if i.leftover { return "A small program that only its own server could reach. The server has closed, so this is safe to turn off." }
         switch i.kind {
-        case .tab: return "A page in Claude's own browser pane. Full address: \(i.title)"
-        case .chrome: return "A Google Chrome that Claude runs out of sight to take pictures or test pages. It is separate from the Chrome you browse in."
+        case .tab: return "A page in the browser inside the app. Full address: \(i.title)"
+        case .chrome: return "A Google Chrome that a session runs out of sight to take pictures or test pages. It is separate from the Chrome you browse in."
         case .server: return "Makes a page available on this Mac. Pages from it stop loading when it is off."
         }
     }
@@ -607,14 +661,14 @@ struct ContentView: View {
     }
 
     private func confirmEnd(_ g: Group) {
-        var m = g.state == .working ? "This session is working now. It will stop in the middle of what it is doing.\n\n" : ""
+        var m = g.state == .working ? g.shared ? "Codex is working in this session now and may start these again. Stop it in Codex first if you are done with it.\n\n" : "This session is working now. It will stop in the middle of what it is doing.\n\n" : ""
         func count(_ k: Kind, _ one: String, _ many: String) -> String? { let n = g.items.filter { $0.kind == k }.count; return n == 0 ? nil : n == 1 ? "1 " + one : "\(n) " + many }
-        let what = [count(.chrome, "background browser", "background browsers"), count(.tab, "tab", "tabs"), count(.server, "server", "servers"), g.engine.isEmpty ? nil : "its own program"].compactMap { $0 }
+        let what = [count(.chrome, "background browser", "background browsers"), count(.tab, "tab", "tabs"), count(.server, "server", "servers"), g.engine.isEmpty ? nil : g.shared ? "the commands it runs" : "its own program"].compactMap { $0 }
         m += "Turns off " + what.formatted(.list(type: .and)) + ", about \(size(g.memory))."
         if g.items.contains(where: { $0.needed || $0.connected > 0 }) { m += " Another page or session may be using one of its servers." }
         if g.items.contains(where: { model.isPinned($0, g) }) { m += " This includes something you chose to keep." }
         if g.items.contains(where: \.guess) { m += " One link to this session is a best guess." }
-        m += "\n\nThe conversation is kept. Timers and repeating tasks set inside this session will stop."
+        m += g.shared ? "\n\nThe conversation is kept. The Codex app stays open, because it runs all of its sessions together." : "\n\nThe conversation is kept. Timers and repeating tasks set inside this session will stop."
         pending = Pending(title: "Turn off everything in \(g.title)?", message: m, items: [], session: g, ending: true)
     }
 
@@ -699,7 +753,7 @@ struct SettingsView: View {
     }
     private func title() {
         guard let s = model.snap else { return }
-        let text = NSMutableAttributedString(string: " " + size(s.total), attributes: [
+        let text = NSMutableAttributedString(string: " " + size(s.total + s.codexTotal), attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
             .foregroundColor: model.pressure == .short ? NSColor.systemRed : model.pressure == .tight ? NSColor.systemOrange : NSColor.labelColor])
         // A fan beside the number while it can be heard, so it is noticed without opening the window.
@@ -709,7 +763,7 @@ struct SettingsView: View {
             text.append(NSAttributedString(string: " ")); text.append(NSAttributedString(attachment: mark))
         }
         item.button?.attributedTitle = text
-        item.button?.toolTip = (s.fan.map { Policy.fanState($0) == .quiet ? "" : "The fan is running at \(Int($0.rpm.rounded()).formatted()) rpm. " } ?? "") + "Memory held by Claude. Memory pressure on this Mac: \(model.pressure.text.lowercased())"
+        item.button?.toolTip = (s.fan.map { Policy.fanState($0) == .quiet ? "" : "The fan is running at \(Int($0.rpm.rounded()).formatted()) rpm. " } ?? "") + "Memory held by Claude\(s.hasCodex ? " and Codex" : ""). Memory pressure on this Mac: \(model.pressure.text.lowercased())"
     }
     @objc func toggle() { if window.isVisible && NSApp.isActive { window.performClose(nil) } else { show() } }
     func show() {

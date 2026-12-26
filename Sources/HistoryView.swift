@@ -8,6 +8,7 @@ extension Color {
         func c(_ v: UInt32) -> NSColor { NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
         self.init(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(dark) : c(light) })
     }
+    static let chartCodex = SessionColor.all[3]
     static let chartClaude = SessionColor.all[0], chartSecurity = SessionColor.all[1], chartRest = SessionColor.all[2]
     static let chartGray = Color(light: 0x9a9a9a, dark: 0x7d7d7d)
 }
@@ -136,8 +137,8 @@ struct Tile: View { let label: String, value: String, note: String
     }
 }
 
-/// What Claude, Security software and everything else did with the processor. The report and the window share it.
-struct CPUParts { static func series(_ cores: Double) -> [Series] { [
+/// What Codex, Claude, security software and everything else did with the processor. The report and the window share it.
+struct CPUParts { static func series(_ cores: Double, codex: Bool) -> [Series] { (codex ? [Series(id: "codex", name: "Codex", color: .chartCodex) { $0.codexCPU / cores }] : []) + [
     Series(id: "claude", name: "Claude", color: .chartClaude) { $0.claudeCPU / cores },
     Series(id: "security", name: "Security software", color: .chartSecurity) { $0.securityCPU / cores },
     Series(id: "rest", name: "macOS and other apps", color: .chartRest) { $0.restCPU / cores }] } }
@@ -197,13 +198,13 @@ struct HistoryView: View {
         let shades = SessionColor.assign(top.map(\.id), keeping: colors)
         let known = Set(top.map(\.id))
         let memory = top.map { s in Series(id: s.id, name: s.title, color: SessionColor.all[(shades[s.id] ?? 0) % SessionColor.all.count]) { m in m.sessions.filter { $0.id == s.id }.reduce(0) { $0 + $1.own.m + $1.items.reduce(0) { $0 + $1.m } } / 1024 } }
-            + [Series(id: "rest", name: "Claude app, tab graphics and other sessions", color: .chartGray) { m in (m.app.m + m.graphics.m + m.sessions.filter { !known.contains($0.id) }.reduce(0) { $0 + $1.own.m + $1.items.reduce(0) { $0 + $1.m } }) / 1024 }]
+            + [Series(id: "rest", name: f.hasCodex ? "Claude app, Codex app, tab graphics and other sessions" : "Claude app, tab graphics and other sessions", color: .chartGray) { m in (m.app.m + m.graphics.m + (m.codex?.m ?? 0) + m.sessions.filter { !known.contains($0.id) }.reduce(0) { $0 + $1.own.m + $1.items.reduce(0) { $0 + $1.m } }) / 1024 }]
         return VStack(alignment: .leading, spacing: 26) {
-            section("CPU, whole Mac", "Who kept the processor busy. 100% is every core fully used.") { StackChart(buckets: f.buckets, series: CPUParts.series(cores), from: from, to: now, unit: percent).frame(height: 230) }
+            section("CPU, whole Mac", "Who kept the processor busy. 100% is every core fully used.") { StackChart(buckets: f.buckets, series: CPUParts.series(cores, codex: f.hasCodex), from: from, to: now, unit: percent).frame(height: 230) }
             if m.contains(where: { $0.gpu != nil }) {
                 let drawn = f.buckets.compactMap { b -> Bucket? in let k = b.minutes.filter { $0.gpu != nil }; return k.isEmpty ? nil : Bucket(start: b.start, end: b.end, minutes: k) }
                 section("GPU, graphics chip", "3D scenes and video keep this busy, and it warms the Mac like the CPU does.") {
-                    StackChart(buckets: drawn, series: [Series(id: "claude", name: "Claude", color: .chartClaude) { $0.claudeGPU ?? 0 }, Series(id: "rest", name: "macOS and other apps", color: .chartRest) { max(0, ($0.gpu ?? 0) - ($0.claudeGPU ?? 0)) }], from: from, to: now, unit: percent).frame(height: 190)
+                    StackChart(buckets: drawn, series: (f.hasCodex ? [Series(id: "codex", name: "Codex", color: .chartCodex) { $0.codexGPU ?? 0 }] : []) + [Series(id: "claude", name: "Claude", color: .chartClaude) { $0.claudeGPU ?? 0 }, Series(id: "rest", name: "macOS and other apps", color: .chartRest) { max(0, ($0.gpu ?? 0) - ($0.claudeGPU ?? 0) - ($0.codexGPU ?? 0)) }], from: from, to: now, unit: percent).frame(height: 190)
                 }
                 let blown = f.buckets.compactMap { b -> Bucket? in let k = b.minutes.filter { $0.fan != nil }; return k.isEmpty ? nil : Bucket(start: b.start, end: b.end, minutes: k) }
                 if !blown.isEmpty { section("Fan speed", "Turns a minute. It follows the CPU and GPU, some minutes behind.") { StackChart(buckets: blown, series: [Series(id: "fan", name: "Fan", color: .chartGray) { $0.fan ?? 0 }], from: from, to: now, unit: { "\(Int($0.rounded()))" }).frame(height: 150) } }
@@ -270,12 +271,12 @@ struct ReportPage: View {
             Text("Security and management software, share of one core").font(.headline)
             SecurityChart(figures: f, from: from, to: to).frame(height: 170)
             Text("Everything on this Mac, share of all cores").font(.headline)
-            StackChart(buckets: f.buckets, series: CPUParts.series(cores), from: from, to: to, unit: percent).frame(height: 190)
+            StackChart(buckets: f.buckets, series: CPUParts.series(cores, codex: f.hasCodex), from: from, to: to, unit: percent).frame(height: 190)
             Grid(alignment: .trailing, horizontalSpacing: 22, verticalSpacing: 6) {
                 GridRow { Text("Security and management software").gridColumnAlignment(.leading); Text("Average CPU"); Text("Highest minute"); Text("Total work"); Text("Average memory") }.font(.caption).foregroundStyle(.secondary)
                 ForEach(f.securityParts) { p in GridRow { Text(p.name).frame(maxWidth: .infinity, alignment: .leading); Text(percent(p.averageCPU)); Text(percent(p.peakCPU)); Text(hours(p.coreHours)); Text(p.averageMemory > 0 ? megabytes(p.averageMemory) : "not recorded") }.monospacedDigit() }
             }
-            Text("How it was measured: processor time of every program, read with the macOS command ps, averaged over one minute. \"Total work\" is how long one core would have been kept fully busy. Empty stretches were not recorded, for example while the Mac was asleep. Claude is the AI development tool used on this Mac; \"quiet\" and \"busy\" are the third of the time when it used the least and the most.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("How it was measured: processor time of every program, read with the macOS command ps, averaged over one minute. \"Total work\" is how long one core would have been kept fully busy. Empty stretches were not recorded, for example while the Mac was asleep. \(f.hasCodex ? "Claude and Codex are the AI development tools" : "Claude is the AI development tool") used on this Mac; \"quiet\" and \"busy\" are the third of the time when it used the least and the most.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(36).frame(width: 760).background(Color.white).environment(\.colorScheme, .light)
     }

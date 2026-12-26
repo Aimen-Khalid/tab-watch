@@ -7,7 +7,7 @@ struct Proc {
     let ppid: pid_t
     let start: Date
     let args: [String]
-    let envSession: String?      // CLAUDE_CODE_HOST_SESSION_ID, when the process carries it
+    let envSession: String?      // the Claude or Codex session it was started by, when it carries one
     var memory: UInt64 = 0       // physical footprint, the figure Activity Monitor shows
     var cpuSeconds: Double = 0
     var squeezed: UInt64 = 0     // part of its memory that is compressed or on the disk, at least
@@ -48,7 +48,7 @@ enum Sys {
         return (r.ri_phys_footprint, Double(r.ri_user_time + r.ri_system_time) * timebase, Double(r.ri_child_user_time + r.ri_child_system_time) * timebase, r.ri_resident_size)
     }
 
-    /// Arguments, plus the single environment value that names the owning session. Nothing else is kept.
+    /// Arguments, plus the environment value that names the owning session. Nothing else is kept.
     static func arguments(_ pid: pid_t) -> (args: [String], session: String?) {
         var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
         var size = 0
@@ -60,18 +60,44 @@ enum Sys {
         while i < size, buf[i] != 0 { i += 1 }
         while i < size, buf[i] == 0 { i += 1 }
         var args: [String] = [], session: String?
-        let key = Array("CLAUDE_CODE_HOST_SESSION_ID=".utf8)
+        // Codex inside a Claude session belongs to that session, so Claude's own mark comes first.
+        let keys = ["CLAUDE_CODE_HOST_SESSION_ID=", "CODEX_SESSION_ID=", "CODEX_THREAD_ID="].map { Array($0.utf8) }
+        var rank = keys.count
         while i < size {
             let s = i
             while i < size, buf[i] != 0 { i += 1 }
             if args.count < argc {
                 args.append(String(decoding: buf[s..<i], as: UTF8.self))
-            } else if i - s > key.count, buf[s..<(s + key.count)].elementsEqual(key) {
-                session = String(decoding: buf[(s + key.count)..<i], as: UTF8.self); break
+            } else if i > s, buf[s] == 67, let k = keys.firstIndex(where: { i - s > $0.count && buf[s..<(s + $0.count)].elementsEqual($0) }), k < rank {
+                rank = k; session = (k == 0 ? "" : CodexRecords.prefix) + String(decoding: buf[(s + keys[k].count)..<i], as: UTF8.self)
+                if k == 0 { break }
             }
             i += 1
         }
         return (args, session)
+    }
+
+    /// The folder a program works in.
+    static func folder(_ pid: pid_t) -> String? {
+        var v = proc_vnodepathinfo(); let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &v, size) == size else { return nil }
+        let p = withUnsafeBytes(of: &v.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return p.isEmpty || p == "/" ? nil : p
+    }
+
+    /// The files a program holds open.
+    static func openFiles(_ pid: pid_t) -> [String] {
+        let bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0), stride = MemoryLayout<proc_fdinfo>.stride
+        guard bytes > 0 else { return [] }
+        var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(bytes) / stride + 16)
+        let got = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &fds, Int32(fds.count * stride))
+        guard got > 0 else { return [] }
+        return fds.prefix(Int(got) / stride).compactMap { fd in
+            guard fd.proc_fdtype == UInt32(PROX_FDTYPE_VNODE) else { return nil }
+            var v = vnode_fdinfowithpath(); let size = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
+            guard proc_pidfdinfo(pid, fd.proc_fd, 2 /* PROC_PIDFDVNODEPATHINFO */, &v, size) == size else { return nil }
+            return withUnsafeBytes(of: &v.pvip.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        }
     }
 
     struct Sockets { var listening: Set<Int> = []; var connectedLocal: [Int: Int] = [:]; var remoteLoopback: Set<Int> = [] }

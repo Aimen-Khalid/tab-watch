@@ -12,14 +12,17 @@ struct Minute: Codable {
     var app: Part, graphics: Part
     var security: [Part]
     var gpu: Double?, claudeGPU: Double?, fan: Double?      // graphics chip 0 to 100, fan in turns a minute; missing in early recordings
-    var other: [Part]             // the busiest programs outside Claude and Security software
+    var codex: Part?, codexGPU: Double?                     // the Codex app; its sessions are among the others
+    var other: [Part]             // the busiest programs outside Claude, Codex and security software
 
     var date: Date { Date(timeIntervalSince1970: t) }
-    var claudeCPU: Double { sessions.reduce(app.c + graphics.c) { $0 + $1.own.c + $1.items.reduce(0) { $0 + $1.c } } }
-    var claudeMemory: Double { sessions.reduce(app.m + graphics.m) { $0 + $1.own.m + $1.items.reduce(0) { $0 + $1.m } } }
+    private static func cpu(_ s: Session) -> Double { s.own.c + s.items.reduce(0) { $0 + $1.c } }
+    var codexCPU: Double { sessions.reduce(codex?.c ?? 0) { $0 + (CodexRecords.isSession($1.id) ? Self.cpu($1) : 0) } }
+    var claudeCPU: Double { sessions.filter { !CodexRecords.isSession($0.id) }.reduce(app.c + graphics.c) { $0 + $1.own.c + $1.items.reduce(0) { $0 + $1.c } } }
+    var claudeMemory: Double { sessions.filter { !CodexRecords.isSession($0.id) }.reduce(app.m + graphics.m) { $0 + $1.own.m + $1.items.reduce(0) { $0 + $1.m } } }
     var securityCPU: Double { security.reduce(0) { $0 + $1.c } }
-    /// Everything that is neither Claude nor Security software, so the three always add up to the whole.
-    var restCPU: Double { max(0, mac * Double(cores) - claudeCPU - securityCPU) }
+    /// Everything that is not Claude, Codex or security software, so they always add up to the whole.
+    var restCPU: Double { max(0, mac * Double(cores) - claudeCPU - codexCPU - securityCPU) }
 
     /// The rest by name. What stays unnamed is macOS's core, and programs outside Claude that came and went.
     static let unnamed = "macOS core and programs that came and went"
@@ -30,10 +33,12 @@ struct Minute: Codable {
         t = at.timeIntervalSince1970.rounded(); mac = (s.load.whole * 10).rounded() / 10; cores = Int(LoadMeter.cores); heat = s.heat.rawValue
         gpu = s.load.gpu.map { ($0 * 10).rounded() / 10 }; claudeGPU = s.load.gpu == nil ? nil : (s.load.claudeGPU * 10).rounded() / 10; fan = s.fan?.rpm.rounded()
         sessions = s.groups.map { g in
-            Session(id: g.id, title: g.title, own: part("The session itself", g.otherAverage, g.otherMemory),
+            Session(id: g.id, title: g.title, own: part(g.shared ? "Commands it runs" : "The session itself", g.otherAverage, g.otherMemory),
                     items: g.items.map { part($0.leftover ? "Leftover helper" : $0.script.isEmpty ? $0.title : "\($0.title) (\($0.script.replacingOccurrences(of: "Run by ", with: "")))", $0.average, $0.memory) } + (g.finished >= 1 ? [part("Commands that finished", g.finished, 0)] : []))
         }
         app = part("Claude app", s.appAverage, s.appMemory); graphics = part("Tab graphics", s.graphicsAverage, s.graphicsMemory)
+        if s.codex.running { codex = part("Codex app", s.codex.average + s.codex.graphicsAverage, s.codex.memory + s.codex.graphicsMemory) }
+        if s.hasCodex, s.load.gpu != nil { codexGPU = (s.load.codexGPU * 10).rounded() / 10 }
         security = s.load.security.map { part($0.name, $0.percent, $0.memory) }
         other = s.load.outside.prefix(15).map { part($0.name, $0.percent, 0) }
     }
@@ -112,9 +117,10 @@ struct Figures {
     var securityAverage: Double { mean(\.securityCPU) }
     var securityPeak: Minute? { minutes.max { $0.securityCPU < $1.securityCPU } }
     var securityHours: Double { minutes.reduce(0) { $0 + $1.securityCPU } / 100 / 60 }
+    var hasCodex: Bool { minutes.contains { $0.codex != nil || $0.codexCPU > 0 } }
     var claudeAverage: Double { mean(\.claudeCPU) }
     /// Of all the CPU work this Mac did.
-    var securityShare: Double { let all = minutes.reduce(0) { $0 + max($1.mac * Double($1.cores), $1.claudeCPU + $1.securityCPU) }; return all > 0 ? minutes.reduce(0) { $0 + $1.securityCPU } / all * 100 : 0 }
+    var securityShare: Double { let all = minutes.reduce(0) { $0 + max($1.mac * Double($1.cores), $1.claudeCPU + $1.codexCPU + $1.securityCPU) }; return all > 0 ? minutes.reduce(0) { $0 + $1.securityCPU } / all * 100 : 0 }
     var securityBusyMinutes: Int { minutes.filter { $0.securityCPU >= 50 }.count }
 
     /// Security software in the third of the time when Claude did least and the third when it did most. Nil while there is under half an hour,
@@ -147,6 +153,7 @@ struct Figures {
                 if by == .session { put(s.id, s.title, nil, s.own.c + s.items.reduce(0) { $0 + $1.c }, s.own.m + s.items.reduce(0) { $0 + $1.m }) }
                 else { for p in s.items + [s.own] { put(s.id + p.n, p.n, s.title, p.c, p.m) } }
             }
+            if let c = m.codex { put("codex-app", "Codex app", nil, c.c, c.m) }
             put("app", "Claude app", nil, m.app.c, m.app.m); put("graphics", "Tab graphics, shared", nil, m.graphics.c, m.graphics.m)
             if by == .session { put("security", "Security software", nil, m.securityCPU, m.security.reduce(0) { $0 + $1.m }) } else { for p in m.security { put("m" + p.n, p.n, nil, p.c, p.m) } }
             for (id, v) in now { var l = d[id] ?? Line(id: id, name: v.0, session: v.1); l.add(v.2, v.3); d[id] = l }
@@ -165,10 +172,10 @@ struct Figures {
     var csv: String {
         let f = ISO8601DateFormatter(); f.timeZone = .current
         let parts = securityParts.map(\.name)
-        var out = "Time,Whole Mac CPU (%),Heat,Claude CPU (% of one core),Security software CPU (% of one core)," + parts.map { "\"\($0) (% of one core)\"" }.joined(separator: ",") + (parts.isEmpty ? "" : ",") + "Everything else CPU (% of one core),Claude memory (MB)\n"
+        var out = "Time,Whole Mac CPU (%),Heat,Claude CPU (% of one core),Security software CPU (% of one core)," + parts.map { "\"\($0) (% of one core)\"" }.joined(separator: ",") + (parts.isEmpty ? "" : ",") + "\(hasCodex ? "Codex CPU (% of one core)," : "")Everything else CPU (% of one core),Claude memory (MB)\n"
         for m in minutes {
             let p = parts.map { n in String(format: "%.1f", m.security.filter { $0.n == n }.reduce(0) { $0 + $1.c }) }
-            out += ([f.string(from: m.date), String(format: "%.1f", m.mac), Heat.text(ProcessInfo.ThermalState(rawValue: m.heat) ?? .nominal), String(format: "%.1f", m.claudeCPU), String(format: "%.1f", m.securityCPU)] + p + [String(format: "%.1f", m.restCPU), String(format: "%.0f", m.claudeMemory)]).joined(separator: ",") + "\n"
+            out += ([f.string(from: m.date), String(format: "%.1f", m.mac), Heat.text(ProcessInfo.ThermalState(rawValue: m.heat) ?? .nominal), String(format: "%.1f", m.claudeCPU), String(format: "%.1f", m.securityCPU)] + p + (hasCodex ? [String(format: "%.1f", m.codexCPU)] : []) + [String(format: "%.1f", m.restCPU), String(format: "%.0f", m.claudeMemory)]).joined(separator: ",") + "\n"
         }
         return out
     }

@@ -32,12 +32,16 @@ struct Group: Identifiable {
     var state: State
     var step: String?
     var idleSince: Date?
-    var engine: [Item.Part] = []     // the session's Claude program first, then what it started
+    var engine: [Item.Part] = []     // the session's Claude program first, then what it started. In the Codex app: only the commands it runs
+    var shared = false               // it runs inside the Codex app, in one program with all the others
+    var places: [Place] = []         // where it works, the surest first
+    /// Nil for what could not be linked to a session of either.
+    var tool: Tool? { state == .unknown ? nil : CodexRecords.isSession(id) ? .codex : .claude }
     var runsCommand = false          // it still has a command going in the background
     /// Only a quiet session with nothing open: then closing its program loses nothing but the memory it holds.
     /// A real session with anything of its own running.
     var canEnd: Bool { state != .unknown && !(engine.isEmpty && items.isEmpty) }
-    var canFree: Bool { state == .idle && items.isEmpty && !runsCommand && !engine.isEmpty }
+    var canFree: Bool { tool == .claude && state == .idle && items.isEmpty && !runsCommand && !engine.isEmpty }
     var items: [Item] = []
     var otherMemory: UInt64 = 0      // the session's own engine and helpers
     var otherCPU: Double = 0
@@ -57,6 +61,12 @@ struct Snapshot {
     var appCPU: Double = 0
     var appAverage = 0.0, graphicsAverage = 0.0
     var claudeRunning = false
+    var codex = CodexApp()
+    var squeezedCodex: UInt64 = 0
+    var codexTotal: UInt64 { groups.filter { $0.tool == .codex }.reduce(codex.memory + codex.graphicsMemory) { $0 + $1.memory } }
+    var codexInMemory: UInt64 { min(codexTotal - min(squeezedCodex, codexTotal), mac.used - claudeInMemory) }
+    /// Without Codex the app looks as it did before.
+    var hasCodex: Bool { codex.running || groups.contains { $0.tool == .codex } }
     var outside: [Outside] = []
     var mac = Sys.Memory()
     var pressure = Sys.Pressure.normal
@@ -67,14 +77,18 @@ struct Snapshot {
     var claudeInMemory: UInt64 { min(total - min(squeezed, total), mac.used) }
     var load = Load()
     var heat = ProcessInfo.ThermalState.nominal
-    var total: UInt64 { groups.reduce(appMemory + graphicsMemory) { $0 + $1.memory } }
-    func sum(_ k: Kind) -> UInt64 { groups.flatMap(\.items).filter { $0.kind == k }.reduce(0) { $0 + $1.memory } }
-    func count(_ k: Kind) -> Int { groups.flatMap(\.items).filter { $0.kind == k }.count }
-    var sessionMemory: UInt64 { groups.reduce(0) { $0 + $1.otherMemory } }
+    var total: UInt64 { groups.filter { $0.tool != .codex }.reduce(appMemory + graphicsMemory) { $0 + $1.memory } }
+    func groups(_ who: Who) -> [Group] { groups.filter { who.includes($0.tool) } }
+    func sum(_ k: Kind, _ who: Who = .both) -> UInt64 { groups(who).flatMap(\.items).filter { $0.kind == k }.reduce(0) { $0 + $1.memory } }
+    func count(_ k: Kind, _ who: Who = .both) -> Int { groups(who).flatMap(\.items).filter { $0.kind == k }.count }
+    func sessionMemory(_ t: Tool) -> UInt64 { groups.filter { ($0.tool ?? .claude) == t }.reduce(0) { $0 + $1.otherMemory } }
 }
 
 final class Scanner {
     private let records = Records()
+    private let codex = CodexRecords()
+    private let git = GitPlaces()
+    private var commands: [pid_t: (start: Date, id: String)] = [:]      // whose a command of Codex is, once known
     private let meter = LoadMeter()
     private let fan = Fan()
     private var known: [pid_t: Proc] = [:]
@@ -118,8 +132,40 @@ final class Scanner {
         func cpu(_ l: [pid_t]) -> Double { l.reduce(0) { $0 + (rate[$1] ?? 0) } }
 
         var snap = Snapshot(), used = Set<pid_t>()
-        let live = records.liveSessions()
+        var live = records.liveSessions()
+
+        // Codex. One program runs all sessions of the app; started in a terminal, each has a program of its own.
+        var codexShared = Set<pid_t>(), codexApp: Proc?
+        var loaded: [String: (paths: [String: String], pid: pid_t?)] = [:]
+        for p in procs.values where (p.command as NSString).lastPathComponent == "codex" {
+            let isShared = p.args.contains("app-server") || p.args.contains("exec-server")
+            if isShared { codexShared.insert(p.pid) }
+            if codexApp == nil, isShared {
+                var up = p.ppid
+                while up > 1, let x = procs[up] { if x.ppid == 1, x.command.contains(".app/Contents/MacOS/") { codexApp = x }; up = x.ppid }
+            }
+            if !isShared, let s = p.envSession, !CodexRecords.isSession(s) { continue }       // it works for a Claude session
+            for (id, path) in codex.loaded(by: p.pid) { let r = codex.root(id); loaded[r, default: ([:], nil)].paths[id] = path; if !isShared { loaded[r]!.pid = p.pid } }
+        }
+        for (id, l) in loaded.sorted(by: { $0.key < $1.key }) {
+            let all = l.paths.map { codex.state($0.key, path: $0.value) }, working = all.filter(\.busy)
+            live.append(SessionInfo(id: CodexRecords.prefix + id, title: codex.title(id), pid: l.pid, busy: !working.isEmpty,
+                                    since: (working.isEmpty ? all : working).compactMap(\.since).max()))
+        }
+        // macOS hides whose its own programs are, such as the shell around a command. What the shell started tells.
+        commands = commands.filter { procs[$0.key]?.start == $0.value.start }
+        let codexBusy = live.filter { $0.busy && CodexRecords.isSession($0.id) && $0.pid == nil }
+        for top in codexShared.flatMap({ children[$0] ?? [] }) where !codexShared.contains(top.pid) && commands[top.pid] == nil && top.envSession == nil {
+            let system = ["/bin/", "/usr/bin/", "/sbin/", "/usr/sbin/"].contains { top.command.hasPrefix($0) } || ["zsh", "bash", "sh", "-zsh", "-bash"].contains(top.command)
+            if let s = tree(top.pid).lazy.compactMap({ procs[$0]?.envSession }).first(where: CodexRecords.isSession) { commands[top.pid] = (top.start, CodexRecords.prefix + codex.root(String(s.dropFirst(CodexRecords.prefix.count)))) }
+            else if system, codexBusy.count == 1 { commands[top.pid] = (top.start, codexBusy[0].id) }       // only one session is working
+        }
         let byPid = Dictionary(live.compactMap { s in s.pid.map { ($0, s.id) } }, uniquingKeysWith: { a, _ in a })
+        func mark(_ x: Proc) -> String? {
+            if let c = commands[x.pid] { return c.id }
+            guard let s = x.envSession else { return nil }
+            return CodexRecords.isSession(s) ? CodexRecords.prefix + codex.root(String(s.dropFirst(CodexRecords.prefix.count))) : s
+        }
         var owners: [pid_t: String?] = [:]       // each program is asked about many times in one look
         func owner(_ pid: pid_t) -> String? {
             if let known = owners[pid] { return known }
@@ -128,11 +174,11 @@ final class Scanner {
         func findOwner(_ pid: pid_t) -> String? {
             var p = pid, hops = 0
             while p > 1, hops < 40, let x = procs[p] {
-                if let s = byPid[p] ?? x.envSession { return s }
+                if let s = byPid[p] ?? mark(x) { return s }
                 p = x.ppid; hops += 1
             }
             // macOS starts some helpers itself, such as the pages of a Safari-type browser, but knows whom they work for.
-            if let boss = boss(pid, procs[pid]?.start), boss != pid, let x = procs[boss] { return byPid[boss] ?? x.envSession }
+            if let boss = boss(pid, procs[pid]?.start), boss != pid, let x = procs[boss] { return byPid[boss] ?? mark(x) }
             return nil
         }
 
@@ -174,7 +220,7 @@ final class Scanner {
         // Servers: anything a session started that listens for pages.
         var servers: [pid_t: (proc: Proc, own: String, sockets: Sys.Sockets)] = [:]
         for p in procs.values where !used.contains(p.pid) && byPid[p.pid] == nil {
-            guard let own = owner(p.pid), !p.command.contains("/Claude.app/") else { continue }
+            guard let own = owner(p.pid), !p.command.contains("/Claude.app/"), !codexShared.contains(p.pid) else { continue }
             let s = Sys.sockets(p.pid)
             if !s.listening.isEmpty { servers[p.pid] = (p, own, s) }
         }
@@ -249,23 +295,48 @@ final class Scanner {
             found.append((own, item))
         }
 
+        // The Codex app: its browser tabs, then everything else it runs for itself.
+        var codexPids = Set<pid_t>(), helpers = Set<pid_t>()
+        if let app = codexApp {
+            let part = Item.Part(pid: app.pid, start: app.start), bundle = String(app.command.prefix(upTo: app.command.range(of: ".app/")!.upperBound))
+            snap.codex.main = part
+            let pages = tree(app.pid).compactMap { procs[$0] }.filter { $0.has("--type=renderer") }.map { (pid: $0.pid, start: $0.start, memory: $0.memory) }
+            let open = codex.openTabs(app: part), match = CodexRecords.match(open, pages: pages, appStart: app.start)
+            for t in open {
+                guard let m = match[t.id], let p = procs[m.pid] else { continue }
+                var item = Item(kind: .tab, pid: p.pid, start: p.start, title: t.url.map(Self.short) ?? "Page in Codex's browser", detail: "Open in Codex's browser", memory: p.memory, cpu: rate[p.pid] ?? 0, parts: parts([p.pid]))
+                item.guess = !m.sure; item.link = t.url.flatMap(Self.web); item.ports = Set([t.url.flatMap(Self.localPort)].compactMap { $0 })
+                used.insert(p.pid); found.append((codex.session(of: t) ?? Self.unlinked, item))
+            }
+            let inside = Set(tree(app.pid))
+            for p in procs.values where !used.contains(p.pid) && (inside.contains(p.pid) || p.command.hasPrefix(bundle) || p.command.contains("/.codex/") || p.command.contains("/Application Support/Codex/")) && owner(p.pid) == nil {
+                used.insert(p.pid); codexPids.insert(p.pid)
+                if p.has("--type=gpu-process") { snap.codex.graphicsMemory += p.memory } else { snap.codex.memory += p.memory }
+            }
+            // Small helpers that macOS runs for it, such as its open and save window.
+            for p in procs.values where !used.contains(p.pid) && owner(p.pid) == nil { if let b = boss(p.pid, p.start), b != p.pid, codexPids.contains(b) { used.insert(p.pid); snap.codex.memory += p.memory; helpers.insert(p.pid) } }
+            codexPids.formUnion(helpers)
+        }
+
         // Group by session.
         var groups: [String: Group] = [:]
         for s in live {
             var g = Group(id: s.id, title: s.title, state: s.busy ? .working : .idle)
             if !s.busy { g.idleSince = [s.since, records.lastStep[s.id]?.time].compactMap { $0 }.max() }
-            if let l = records.lastStep[s.id] { g.step = "\(l.text) \(Self.ago(l.time))" }
+            if let l = records.lastStep[s.id] ?? codex.lastStep[s.id] { g.step = "\(l.text) \(Self.ago(l.time))" }
             if let pid = s.pid {
                 let all = tree(pid)
                 g.engine = parts(all)
                 let shells: Set<String> = ["zsh", "bash", "sh"]
                 g.runsCommand = all.dropFirst().contains { shells.contains(((procs[$0]?.command ?? "") as NSString).lastPathComponent.replacingOccurrences(of: "-", with: "")) }
             }
+            else if CodexRecords.isSession(s.id) { g.shared = true }
             groups[s.id] = g
         }
         func ensure(_ id: String) {
             guard groups[id] == nil else { return }
             groups[id] = id == Self.unlinked ? Group(id: id, title: "Not linked to a session", state: .unknown)
+                : CodexRecords.isSession(id) ? { let c = String(id.dropFirst(CodexRecords.prefix.count)); return Group(id: id, title: codex.title(c), state: .asleep, idleSince: codex.lastActivity(c), shared: true) }()
                 : Group(id: id, title: records.title(id) ?? "Unknown session", state: .asleep, idleSince: records.lastActivity(id))
         }
         // A server is needed while a background browser is on it, a page a working session or the person may be using is on it,
@@ -273,7 +344,7 @@ final class Scanner {
         let working = Set(live.filter(\.busy).map(\.id))
         var inUse = Set<Int>()
         for (id, i) in found where i.kind == .chrome || (i.kind == .tab && (i.guess || working.contains(id))) { inUse.formUnion(i.ports) }
-        for o in records.opens where working.contains(o.session) && now.timeIntervalSince(o.time) < 3600 {
+        for o in records.opens + codex.opens where working.contains(o.session) && now.timeIntervalSince(o.time) < 3600 {
             if let p = Self.localPort(o.url) { inUse.insert(p) }
         }
         for i in found.indices where found[i].1.kind == .server && !found[i].1.leftover {
@@ -283,6 +354,7 @@ final class Scanner {
         for p in procs.values where !used.contains(p.pid) && p.pid != getpid() && !p.command.hasSuffix("/MacOS/Tab Watch") {
             guard let id = owner(p.pid), !p.command.isEmpty else { continue }
             ensure(id); groups[id]!.otherMemory += p.memory; groups[id]!.otherCPU += rate[p.pid] ?? 0
+            if groups[id]!.shared { groups[id]!.engine.append(Item.Part(pid: p.pid, start: p.start)); groups[id]!.runsCommand = true }
         }
         // Work of programs that finished since the last look. A program leaves its time with the one that started it. What it had
         // itself received from others was counted when it came, so that is taken off again.
@@ -305,7 +377,12 @@ final class Scanner {
         for p in procs.values where owned[p.pid] == nil {
             if p.pid == getpid() { owned[p.pid] = ("Tab Watch", "This app", nil) }
             else if let id = owner(p.pid), let g = groups[id] {
-                owned[p.pid] = ("The session itself", g.title, nil); groups[id]!.otherAverage += snap.load.perPid[p.pid] ?? 0; groups[id]!.otherGPU += snap.load.gpuPerPid[p.pid] ?? 0
+                owned[p.pid] = (g.shared ? "Commands it runs" : "The session itself", g.title, nil); groups[id]!.otherAverage += snap.load.perPid[p.pid] ?? 0; groups[id]!.otherGPU += snap.load.gpuPerPid[p.pid] ?? 0
+            }
+            else if codexPids.contains(p.pid) {
+                let work = snap.load.perPid[p.pid] ?? 0, gpu = snap.load.gpuPerPid[p.pid] ?? 0
+                if p.has("--type=gpu-process") { snap.codex.graphicsAverage += work; snap.codex.graphicsGPU += gpu; owned[p.pid] = ("Codex graphics", "Drawing Codex's windows and tabs", nil) }
+                else { snap.codex.average += work; snap.codex.gpu += gpu; owned[p.pid] = ("Codex app", "Its windows and the program its sessions share", nil) }
             }
             else if used.contains(p.pid) {
                 if p.has("--type=gpu-process") { snap.graphicsAverage += snap.load.perPid[p.pid] ?? 0; snap.graphicsGPU += snap.load.gpuPerPid[p.pid] ?? 0 } else { snap.appAverage += snap.load.perPid[p.pid] ?? 0 }
@@ -314,11 +391,25 @@ final class Scanner {
         (snap.load.top, snap.load.all, snap.load.claude) = LoadMeter.top(snap.load, names: meter.names, parents: meter.parents, owned: owned)
         for (id, v) in snap.load.finished where groups[id] != nil { groups[id]!.finished = v; snap.load.claude += v / LoadMeter.cores }
         snap.load.claudeGPU = min(snap.load.gpu ?? 100, owned.keys.reduce(0) { $0 + (snap.load.gpuPerPid[$1] ?? 0) }); snap.fan = fan.read()
+        // Codex's part is taken out of the sum, so that each has its own.
+        let ofCodex = codexPids.union(groups.values.filter { $0.tool == .codex }.flatMap { g in g.items.flatMap { $0.parts.map(\.pid) } }).union(owned.keys.filter { !used.contains($0) && owner($0).map(CodexRecords.isSession) ?? false })
+        snap.load.codex = ofCodex.reduce(0) { $0 + (snap.load.perPid[$1] ?? 0) } / LoadMeter.cores + groups.values.filter { $0.tool == .codex }.reduce(0) { $0 + $1.finished } / LoadMeter.cores
+        snap.load.claude = max(0, snap.load.claude - snap.load.codex)
+        snap.load.codexGPU = min(snap.load.claudeGPU, ofCodex.reduce(0) { $0 + (snap.load.gpuPerPid[$1] ?? 0) }); snap.load.claudeGPU -= snap.load.codexGPU
         snap.mac = Sys.memory(); snap.pressure = Sys.pressure()
         // Memory for drawing is not resident either, so programs that draw are left out: better too little than a wrong claim.
-        snap.squeezed = min(owned.keys.reduce(0) { n, pid in guard let p = procs[pid], pid != getpid(), !p.has("--type=gpu-process") else { return n }; return n + p.squeezed }, snap.mac.stored)
+        func squeezed(_ l: [pid_t]) -> UInt64 { min(l.reduce(0) { n, pid in guard let p = procs[pid], pid != getpid(), !p.has("--type=gpu-process") else { return n }; return n + p.squeezed }, snap.mac.stored) }
+        snap.squeezed = squeezed(owned.keys.filter { !ofCodex.contains($0) }); snap.squeezedCodex = squeezed(Array(ofCodex))
         snap.outside = Others.list(names: meter.names, parents: meter.parents, rss: meter.rss, load: snap.load, procs: procs, owned: Set(owned.keys), boss: { self.boss($0, procs[$0]?.start) })
         (snap.load.security, snap.load.outside) = meter.outside(snap.load, owned: Set(owned.keys))
+        // Where each session works. The folder of what it started says more than the folder it was opened in.
+        for g in Array(groups.values) where g.tool != nil {
+            var pids = g.items.filter { $0.kind != .tab }.map(\.pid)
+            if g.shared { pids += g.engine.map(\.pid) }
+            else if let main = g.engine.first?.pid { pids += (children[main] ?? []).filter { ["zsh", "bash", "sh"].contains(($0.command as NSString).lastPathComponent.replacingOccurrences(of: "-", with: "")) }.map(\.pid) }
+            let c = String(g.id.dropFirst(CodexRecords.prefix.count)), said = g.tool == .codex ? (opened: codex.opened(c), worked: codex.worked[g.id] ?? []) : records.folders(g.id)
+            groups[g.id]!.places = git.places(running: pids.compactMap(Sys.folder), worked: said.worked, opened: said.opened)
+        }
         snap.groups = groups.values.map { g in var g = g; g.items.sort { $0.memory > $1.memory }; return g }
             .sorted { $0.memory > $1.memory }
         return snap
@@ -381,7 +472,8 @@ final class Scanner {
     /// Everything a session runs, for somebody who is done with it. Its own program goes first, so that it cannot open anything again.
     static func end(_ g: Group) async -> Bool {
         func left(_ parts: [Item.Part]) -> [Item.Part] { parts.filter { Sys.identity($0.pid)?.start == $0.start } }
-        if let main = g.engine.first {
+        if g.shared { for p in left(g.engine) { kill(p.pid, SIGTERM) } }        // commands only: the program behind them runs every session
+        else if let main = g.engine.first {
             kill(main.pid, SIGTERM)                                             // it gets eight seconds to finish saving
             for _ in 0..<40 { if left([main]).isEmpty { break }; try? await Task.sleep(nanoseconds: 200_000_000) }
             for p in left(g.engine) { kill(p.pid, p.pid == main.pid ? SIGKILL : SIGTERM) }
