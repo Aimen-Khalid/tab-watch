@@ -3,7 +3,10 @@ import AppKit
 
 @MainActor final class TreesModel: ObservableObject {
     @Published var folders: [String] { didSet { if saves { UserDefaults.standard.set(folders, forKey: "projectFolders") } } }
-    @Published var trees: [Tree]?
+    @Published var trees: [Tree]? { didSet { count() } }
+    @Published var disks: [Disk] = []
+    /// Free room changes with every worktree that is found, measured or deleted.
+    private func count() { if saves { disks = trees.map { Disk.all(folders: folders, trees: $0) } ?? [] } }
     @Published var looking = false
     @Published var deleting: Set<String> = []
     @Published var note: String?
@@ -11,8 +14,6 @@ import AppKit
     private let finder = TreeFinder(), queue = DispatchQueue(label: "trees", qos: .utility)
     private let sizing = DispatchQueue(label: "tree-size", qos: .utility)     // large folders must not hold up anything else
     private var again = false, at = Date.distantPast, measuring: Set<String> = []
-    /// Of all worktrees, and whether some are still being measured.
-    var room: (bytes: UInt64, whole: Bool) { let b = (trees ?? []).map(\.bytes); return (b.compactMap { $0 }.reduce(0, +), !b.contains { $0 == nil }) }
     init(saves: Bool = true) { self.saves = saves; folders = saves ? UserDefaults.standard.stringArray(forKey: "projectFolders") ?? [] : [] }
 
     var unused: [Tree] { (trees ?? []).filter { $0.users.isEmpty } }
@@ -81,7 +82,7 @@ import AppKit
                 let gone = done.filter { $0.1 == .deleted }.map(\.0), kept = done.compactMap { t, o -> String? in if case .skipped(let why) = o { return "\(t.place.name): \(why)" }; return nil }
                 let room = gone.reduce(0) { $0 + ($1.bytes ?? 0) }
                 self.trees?.removeAll { t in gone.contains { $0.id == t.id } }; self.deleting.subtract(list.map(\.id))
-                self.note = [gone.isEmpty ? nil : "\(gone.count == 1 ? "\(gone[0].place.name) is" : "\(gone.count) worktrees are") in the Trash now. Empty the Trash to get \(room > 0 ? "about \(size(room))" : "the room") back.",
+                self.note = [gone.isEmpty ? nil : "\(gone.count == 1 ? "\(gone[0].place.name) is" : "\(gone.count) worktrees are") in the Trash now. Empty the Trash to get \(room > 0 ? "about \(diskSize(room))" : "the room") back.",
                              kept.isEmpty ? nil : "Left alone: " + kept.joined(separator: ". ") + "."].compactMap { $0 }.joined(separator: " ")
                 self.look()
             }
@@ -162,13 +163,7 @@ struct WorktreesView: View {
                     Button { trees.choose() } label: { Label("Add folder", systemImage: "plus") }.help("Look for projects in another folder too")
                     Spacer(minLength: 0)
                 }
-                if let n = trees.trees?.count, n > 0 {
-                    let room = trees.room
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(room.bytes > 0 ? size(room.bytes) : "Measuring").font(.title2.weight(.semibold)).monospacedDigit()
-                        Text("\(room.bytes > 0 && !room.whole ? "so far, " : "")in \(n) worktree\(n == 1 ? "" : "s")").foregroundStyle(.secondary)
-                    }
-                }
+                ForEach(trees.disks) { DiskBar(disk: $0, named: trees.disks.count > 1) }
                 Picker("Show", selection: $part) { ForEach(Part.allCases, id: \.self) { p in Text("\(p.rawValue) (\(shown(p).count))").tag(p) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
             if let n = trees.note, !n.isEmpty { Text(n).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
@@ -207,7 +202,7 @@ struct WorktreesView: View {
         let safe = trees.safe, left = shown.count - safe.count, room = safe.compactMap(\.bytes).reduce(0, +)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(safe.isEmpty ? "None of these can be deleted without losing something" : "\(safe.count) can go without losing any work\(room > 0 ? ", about \(size(room))" : "")").fontWeight(.medium)
+                Text(safe.isEmpty ? "None of these can be deleted without losing something" : "\(safe.count) can go without losing any work\(room > 0 ? ", about \(diskSize(room))" : "")").fontWeight(.medium)
                 Text(left == 0 ? "They go to the Trash. Their branches and commits stay." : "\(left) \(left == 1 ? "has" : "have") something you might need, such as uncommitted changes, and \(left == 1 ? "stays" : "stay").").font(.callout).foregroundStyle(.secondary)
             }.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
@@ -239,7 +234,7 @@ struct WorktreesView: View {
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 8) {
             HStack(spacing: 8) {
-                Text(t.bytes.map { size($0) } ?? "Measuring").font(.callout.weight(t.bytes == nil ? .regular : .medium)).foregroundStyle(t.bytes == nil ? .secondary : .primary).monospacedDigit().fixedSize().help("Room this folder takes on the disk, with files that git ignores")
+                Text(t.bytes.map { diskSize($0) } ?? "Measuring").font(.callout.weight(t.bytes == nil ? .regular : .medium)).foregroundStyle(t.bytes == nil ? .secondary : .primary).monospacedDigit().fixedSize().help("Room this folder takes on the disk, with files that git ignores")
                 label(t.place.work?.changes)
             }
             let changes = t.place.work?.changes ?? 0

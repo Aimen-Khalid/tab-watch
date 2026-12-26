@@ -69,7 +69,7 @@ Choose the folders where you keep your projects. The Worktrees tab lists every w
 
 - **Who uses it.** The Claude and Codex sessions that worked in it, and whether they are working now, open but idle, or not running. Filter by any of these, or by the ones no session uses.
 - **Where the work is.** How many changes are not committed, and how many commits are only on this Mac, pushed to their own branch, in another branch, or already in main.
-- **How much room it takes**, and all of them together.
+- **How much room it takes.** A bar shows your whole disk: what the worktrees take, what everything else takes, and what is free. It warns you when the disk is nearly full.
 
 **Delete worktree** removes the folder and keeps the branch with its commits. Before anything happens it tells you what you would lose, file by file, or that you lose nothing.
 

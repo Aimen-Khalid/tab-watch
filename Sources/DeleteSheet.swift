@@ -36,7 +36,7 @@ struct DeleteSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Delete the worktree \(t.place.name)?").font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                Text("In \(t.place.project)\(t.bytes.map { ", \(size($0))" } ?? "")").foregroundStyle(.secondary)
+                Text("In \(t.place.project)\(t.bytes.map { ", \(diskSize($0))" } ?? "")").foregroundStyle(.secondary)
             }
             if plan.losesWork {
                 box(.red, "exclamationmark.triangle.fill", "You will lose \(lost)") {

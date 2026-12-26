@@ -74,6 +74,7 @@ import AppKit
         m.trees = [tree("webshop", "checkout-redesign", nil, 6, Commits(local: 4, pushed: 2, inMain: 3), 1840, 0.2, [user(0)]), tree("webshop", "codex/search-speed", "/.codex/worktrees/search-speed/webshop", 0, Commits(local: 1, pushed: 6), 1610, 1.5, [user(4)]),
                    tree("webshop", "fix-login-tests", nil, 2, Commits(pushed: 1), 1720, 3, [user(2)]), tree("webshop", "new-footer", nil, 0, Commits(whole: .merged), 1580, 52, []),
                    tree("viewer", "touch-controls", nil, 0, Commits(pushed: 9), 640, 30, [TreeUser(id: "local_z", title: "Touch controls for the viewer", tool: .claude, last: Date().addingTimeInterval(-26 * 3600))])]
+        m.disks = [Disk(id: "/", name: "Macintosh HD", total: 494_000_000_000, free: 38_400_000_000, trees: m.trees!.reduce(0) { $0 + ($1.bytes ?? 0) }, count: m.trees!.count)]
         return m
     }
 
@@ -94,7 +95,7 @@ import AppKit
             save(main(.session, .cpu, open: true), "top" + end, 780, 2400, dark: dark)
             save(main(.single, .gpu), "individually" + end, 780, 2060, dark: dark)
             let wm = Model(saves: false); wm.recolor(s); wm.snap = s
-            save(MainView(model: wm, viewers: Viewers(), page: .worktrees, trees: worktrees(s), forPicture: true), "worktrees" + end, 780, 1140, dark: dark)
+            save(MainView(model: wm, viewers: Viewers(), page: .worktrees, trees: worktrees(s), forPicture: true), "worktrees" + end, 780, 1180, dark: dark)
             let lost = Tree(place: Place(root: "/x", project: "webshop", branch: "checkout-redesign", commit: nil, isWorktree: true, work: Place.Work(changes: 3)), main: "/", commits: Commits(local: 4, pushed: 2), onServer: true, host: "GitHub", bytes: 1840 << 20)
             save(DeleteSheet(plan: DeletePlan(tree: lost, files: ["src/Cart.tsx", "src/Payment.tsx", "src/payment.css"], ignored: [], save: .ready(Finish.Plan(files: ["src/Cart.tsx", "src/Payment.tsx", "src/payment.css"], state: "", branch: "checkout-redesign", remote: "origin", host: "GitHub"))), working: [], quiet: ["Checkout page redesign"], saveFirst: { _ in }, delete: {}, cancel: {}), "delete" + end, 560, 560, dark: dark)
             save(HistoryView(store: .standard, span: .three, minutes: history, now: Date(), forPicture: true), "history" + end, 920, 2050, dark: dark)
