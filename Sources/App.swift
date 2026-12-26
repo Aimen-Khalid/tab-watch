@@ -19,6 +19,8 @@ import UserNotifications
     @Published var showOutside = UserDefaults.standard.object(forKey: "showOutside") as? Bool ?? true { didSet { if saves { UserDefaults.standard.set(showOutside, forKey: "showOutside") } } }
     @Published var viewBy = ViewBy(rawValue: UserDefaults.standard.string(forKey: "viewBy") ?? "") ?? .session { didSet { if saves { UserDefaults.standard.set(viewBy.rawValue, forKey: "viewBy") } } }
     @Published var sortBy = SortBy(rawValue: UserDefaults.standard.string(forKey: "sortBy") ?? "") ?? .memory { didSet { if saves { UserDefaults.standard.set(sortBy.rawValue, forKey: "sortBy") } } }
+    @Published var openParts = UserDefaults.standard.bool(forKey: "openParts") { didSet { if saves { UserDefaults.standard.set(openParts, forKey: "openParts") } } }
+    @Published var openBusy = UserDefaults.standard.bool(forKey: "openBusy") { didSet { if saves { UserDefaults.standard.set(openBusy, forKey: "openBusy") } } }
     @Published var who = Who(rawValue: UserDefaults.standard.string(forKey: "who") ?? "") ?? .both { didSet { if saves { UserDefaults.standard.set(who.rawValue, forKey: "who") } } }
     /// The choice only counts while there is something of Codex to choose.
     var shownWho: Who { snap?.hasCodex == true ? who : .both }
@@ -60,7 +62,7 @@ import UserNotifications
     func refresh() async {
         guard !scanning else { return }
         scanning = true
-        let s = await withCheckedContinuation { c in queue.async { [scanner] in c.resume(returning: scanner.scan()) } }
+        let s = await withCheckedContinuation { [windowOpen] c in queue.async { [scanner] in scanner.watched = windowOpen; c.resume(returning: scanner.scan()) } }
         recolor(s)
         snap = s; last = Date(); scanning = false; onChange?()
         afterScan(s)
@@ -79,7 +81,7 @@ import UserNotifications
         }
         for (i, g) in Policy.stuck(in: s, pins: pins, since: &stuckSince, told: &stuckTold, now: now) where alerts {
             notify(id: "stuck-\(i.id)", title: "\(i.name) has been busy for 10 minutes",
-                   body: "It is using \(Int(i.average.rounded()))% of a core, but \(g.title) is idle. If you aren't using it, turn it off in Tab Watch.") {}
+                   body: "It is using \(Int(i.average.rounded()))% of a core, but \(g.title) is idle. If you aren't using it, turn it off in Tabs & Trees.") {}
         }
         if alerts, watch.alert(s.pressure, now: now) { sendAlert(s) }
     }
@@ -180,11 +182,10 @@ struct ContentView: View {
     @ObservedObject var model: Model
     @ObservedObject var viewers: Viewers
     @State private var pending: Pending?
-    @State private var showSettings = false
+    @State private var idle: Idle?
     @State private var allBusy = false
     @State private var hold = OrderHold()
     var forPicture = false
-    var openHistory: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -196,7 +197,13 @@ struct ContentView: View {
                 ProgressView("Looking at what Claude has open").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(minWidth: 620, minHeight: 420)
+        .sheet(item: $idle) { i in
+            IdleSheet(parts: i.parts, color: model.color, turnOff: { list in
+                // A session may have started working while the question was open. What is no longer idle stays.
+                let still = Set(model.idleItems.map(\.id)), now = list.filter { still.contains($0.id) }
+                idle = nil; if now.isEmpty { model.note = "Nothing was turned off, because none of it is idle any more." } else { model.turnOff(now) }
+            }, cancel: { idle = nil })
+        }
         .alert(pending?.title ?? "", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending) { p in
             if let g = p.session, p.ending { Button("Turn off everything", role: .destructive) { model.end(g) } }
             else if let g = p.session { Button("Free memory") { model.free(g) } }
@@ -211,10 +218,6 @@ struct ContentView: View {
             HStack(alignment: .center) {
                 Text("This Mac").font(.title3.weight(.semibold))
                 Spacer()
-                Button("History") { openHistory() }.help("Graphs of memory and CPU over time, and a report for IT")
-                Button { showSettings.toggle() } label: { Image(systemName: "gearshape") }
-                    .help("Settings").accessibilityLabel("Settings")
-                    .popover(isPresented: $showSettings) { SettingsView(model: model) }
                 Button("Turn off everything idle") { confirmIdle() }.disabled(model.idleItems.isEmpty)
             }
             if let f = s.fan { fanSign(f, Policy.fanReason(s)) }
@@ -245,7 +248,8 @@ struct ContentView: View {
                 }
             }
             let who = model.shownWho, whole = (who == .codex ? 0 : s.total) + (who == .claude ? 0 : s.codexTotal), squeezedPart = (who == .codex ? 0 : s.squeezed) + (who == .claude ? 0 : s.squeezedCodex)
-            Text("What \(who == .codex ? "Codex's" : who == .both && s.hasCodex ? "Claude's and Codex's" : "Claude's") \(size(whole)) is\(squeezedPart > 256 << 20 ? ", with the squeezed part" : "")").font(.callout).foregroundStyle(.secondary).padding(.top, 2)
+            fold("What \(who == .codex ? "Codex's" : who == .both && s.hasCodex ? "Claude's and Codex's" : "Claude's") \(size(whole)) is\(squeezedPart > 256 << 20 ? ", with the squeezed part" : "")", $model.openParts)
+            if model.openParts {
             let parts: [(String, UInt64, Color)] = [
                 ("Browser tabs (\(s.count(.tab, who)))", s.sum(.tab, who), .blue),
                 ("Tab graphics, shared", (who == .codex ? 0 : s.graphicsMemory) + (who == .claude ? 0 : s.codex.graphicsMemory), .cyan),
@@ -269,6 +273,7 @@ struct ContentView: View {
                     }.font(.callout)
                 }
             }
+            }
             if s.pressure != .normal {
                 Label(s.pressure == .short ? "Your Mac has too little memory now. Turning something off will help." : "Memory is getting tight. Turning off something large will keep the Mac quick.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(s.pressure == .short ? Color.red : Color.orange).font(.callout)
@@ -276,13 +281,16 @@ struct ContentView: View {
             if !s.load.top.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("Working hard now").font(.headline)
+                        fold("Working hard now", $model.openBusy, strong: true)
+                        if !model.openBusy, let t = s.load.top.first { Text("\(t.name)\(t.itemID != nil ? ", \(t.detail)" : "")").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+                        if model.openBusy {
                         Text(s.load.seconds >= 50 ? "average of the last minute" : "average of the last \(Int(s.load.seconds)) seconds").font(.caption).foregroundStyle(.secondary)
+                        }
                         Spacer()
-                        Button(allBusy ? "Show less" : "Show all \(s.load.all.count)") { allBusy.toggle() }.buttonStyle(.link).font(.callout)
+                        if model.openBusy { Button(allBusy ? "Show less" : "Show all \(s.load.all.count)") { allBusy.toggle() }.buttonStyle(.link).font(.callout) }
                     }.help("What is most likely warming the Mac. 100% is one full core of the \(Int(LoadMeter.cores)) in this Mac.")
-                    if allBusy { ScrollView { VStack(spacing: 6) { ForEach(s.load.all) { b in busy(b, s) } } }.frame(height: 260) }
-                    else { ForEach(s.load.top) { b in busy(b, s) } }
+                    if model.openBusy { if allBusy { ScrollView { VStack(spacing: 6) { ForEach(s.load.all) { b in busy(b, s) } } }.frame(height: 260) }
+                    else { ForEach(s.load.top) { b in busy(b, s) } } }
                 }
                 .padding(10).background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
             }
@@ -298,6 +306,16 @@ struct ContentView: View {
             }
             if let n = model.note { Text(n).font(.callout).foregroundStyle(.secondary) }
         }.padding(16)
+    }
+
+    /// A line that opens and closes what is under it.
+    private func fold(_ title: String, _ open: Binding<Bool>, strong: Bool = false) -> some View {
+        Button { open.wrappedValue.toggle() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).rotationEffect(.degrees(open.wrappedValue ? 90 : 0)).foregroundStyle(.secondary)
+                Text(title).font(strong ? .headline : .callout).foregroundStyle(strong ? Color.primary : .secondary)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain).fixedSize().accessibilityValue(open.wrappedValue ? "Open" : "Closed")
     }
 
     /// How much is used, whose it is, and how much is free, the same way for memory and CPU.
@@ -596,6 +614,7 @@ struct ContentView: View {
 
     /// The branch a session works on, and the folder when that is a worktree.
     private func place(_ p: Place, others: [Place]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 6) {
             Image(systemName: "arrow.triangle.branch").foregroundStyle(.secondary).accessibilityHidden(true)
             Text(p.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).textSelection(.enabled).layoutPriority(1)
@@ -606,7 +625,14 @@ struct ContentView: View {
                 Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(p.root, forType: .string) } label: { Image(systemName: "doc.on.doc") }
                     .buttonStyle(.borderless).help("Copy the path").accessibilityLabel("Copy the worktree path")
             }
-            if !others.isEmpty { Text("and \(others.count) more").foregroundStyle(.secondary).fixedSize().help(others.map { "\($0.name), \($0.shortRoot)" }.joined(separator: "\n")) }
+            if !others.isEmpty { Text("and \(others.count) more").foregroundStyle(.secondary).fixedSize().help(others.map { (["\($0.name), \($0.shortRoot)"] + $0.progress).joined(separator: ", ") }.joined(separator: "\n")) }
+        }
+            if !p.progress.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.triangle.branch").hidden().accessibilityHidden(true)
+                    Text(p.progress.joined(separator: "  ·  ")).foregroundStyle(p.work?.changes ?? 0 > 0 ? Color.primary : .secondary).monospacedDigit()
+                }.help("Counted in \(p.shortRoot). A new folder counts as one change.")
+            }
         }.font(.callout)
     }
 
@@ -672,12 +698,8 @@ struct ContentView: View {
         pending = Pending(title: "Turn off everything in \(g.title)?", message: m, items: [], session: g, ending: true)
     }
 
-    private func confirmIdle() {
-        let items = model.idleItems
-        let names = items.prefix(8).map { "\($0.title) (\(size($0.memory)))" }.joined(separator: "\n")
-        pending = Pending(title: "Turn off \(items.count) idle item\(items.count == 1 ? "" : "s")?",
-            message: "Working sessions and anything you keep are left alone.\n\n" + names + (items.count > 8 ? "\nand \(items.count - 8) more" : ""), items: items)
-    }
+    private func confirmIdle() { if let s = model.snap { let p = IdleSheet.parts(s, pins: model.pins); if !p.isEmpty { idle = Idle(parts: p) } } }
+    struct Idle: Identifiable { let id = UUID(); let parts: [IdleSheet.Part] }
 }
 
 struct SettingsView: View {
@@ -693,7 +715,7 @@ struct SettingsView: View {
             }))
             Divider()
             Toggle("Alert me when memory is short or something is stuck", isOn: $model.alerts)
-            if model.alerts && model.alertsBlocked { Text("macOS is blocking alerts. Allow Tab Watch in System Settings, Notifications.").font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+            if model.alerts && model.alertsBlocked { Text("macOS is blocking alerts. Allow Tabs & Trees in System Settings, Notifications.").font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             Toggle("Clean up automatically", isOn: $model.cleanup)
             Picker("After being quiet for", selection: $model.waitMinutes) {
                 Text("30 min").tag(30); Text("1 hour").tag(60); Text("2 hours").tag(120); Text("4 hours").tag(240)
@@ -702,7 +724,7 @@ struct SettingsView: View {
             Divider()
             if let problem { Text(problem).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             Text("Closing the window keeps the number in the menu bar and the history recording.").font(.caption).foregroundStyle(.secondary)
-            Button("Quit Tab Watch") { NSApp.terminate(nil) }
+            Button("Quit Tabs & Trees") { NSApp.terminate(nil) }
         }.padding(16).frame(width: 300, alignment: .leading)
     }
 }
@@ -713,14 +735,15 @@ struct SettingsView: View {
     var item: NSStatusItem!
     var window: NSWindow!
 
+    private var awake: NSObjectProtocol?
     func applicationDidFinishLaunching(_ n: Notification) {
         let menu = NSMenu(), app = NSMenuItem(), sub = NSMenu()
         sub.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        sub.addItem(withTitle: "Quit Tab Watch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        sub.addItem(withTitle: "Quit Tabs & Trees", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         app.submenu = sub; menu.addItem(app); NSApp.mainMenu = menu
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "macwindow.on.rectangle", accessibilityDescription: "Tab Watch")
+        item.button?.image = NSImage(systemSymbolName: "macwindow.on.rectangle", accessibilityDescription: "Tabs & Trees")
         item.button?.imagePosition = .imageLeading
         item.button?.target = self; item.button?.action = #selector(toggle)
         model.onChange = { [weak self] in self?.title() }
@@ -728,8 +751,8 @@ struct SettingsView: View {
         viewers.model = model
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 680),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "Tab Watch"; window.isReleasedWhenClosed = false; window.delegate = self
-        window.contentViewController = NSHostingController(rootView: ContentView(model: model, viewers: viewers, openHistory: { [weak self] in self?.showHistory() }))
+        window.title = "Tabs & Trees"; window.isReleasedWhenClosed = false; window.delegate = self
+        window.contentViewController = NSHostingController(rootView: MainView(model: model, viewers: viewers))
         window.setContentSize(NSSize(width: 760, height: 680))
         window.center(); window.setFrameAutosaveName("main")
         UNUserNotificationCenter.current().delegate = self
@@ -741,16 +764,6 @@ struct SettingsView: View {
     }
     nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list] }
     nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async { await MainActor.run { self.show() } }
-    private var history: NSWindow?
-    private var awake: NSObjectProtocol?
-    func showHistory() {
-        if history == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            w.title = "Tab Watch history"; w.isReleasedWhenClosed = false; w.center(); history = w
-        }
-        if history?.isVisible != true { history?.contentViewController = NSHostingController(rootView: HistoryView(store: .standard, colors: model.colors)); history?.setContentSize(NSSize(width: 920, height: 760)) }
-        history?.makeKeyAndOrderFront(nil)
-    }
     private func title() {
         guard let s = model.snap else { return }
         let text = NSMutableAttributedString(string: " " + size(s.total + s.codexTotal), attributes: [
@@ -818,7 +831,7 @@ struct SettingsView: View {
     }
     @MainActor static func picture(_ path: String) {
         _ = NSApplication.shared
-        let scanner = Scanner(); _ = scanner.scan(); Thread.sleep(forTimeInterval: 2)
+        let scanner = Scanner(); scanner.watched = true; _ = scanner.scan(); Thread.sleep(forTimeInterval: 2)
         let views: [(ViewBy, SortBy, Bool)] = [(.session, .memory, false), (.session, .gpu, false), (.single, .memory, false), (.single, .gpu, true)]
         let snap = scanner.scan()
         for (n, (view, sort, dark)) in views.enumerated() {

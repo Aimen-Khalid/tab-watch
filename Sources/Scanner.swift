@@ -88,6 +88,8 @@ final class Scanner {
     private let records = Records()
     private let codex = CodexRecords()
     private let git = GitPlaces()
+    /// Whether somebody is looking. Set before a scan, on the same queue.
+    var watched = false { didSet { git.watched = watched } }
     private var commands: [pid_t: (start: Date, id: String)] = [:]      // whose a command of Codex is, once known
     private let meter = LoadMeter()
     private let fan = Fan()
@@ -156,7 +158,7 @@ final class Scanner {
         commands = commands.filter { procs[$0.key]?.start == $0.value.start }
         let codexBusy = live.filter { $0.busy && CodexRecords.isSession($0.id) && $0.pid == nil }
         for top in codexShared.flatMap({ children[$0] ?? [] }) where !codexShared.contains(top.pid) && commands[top.pid] == nil && top.envSession == nil {
-            let system = ["/bin/", "/usr/bin/", "/sbin/", "/usr/sbin/"].contains { top.command.hasPrefix($0) } || ["zsh", "bash", "sh", "-zsh", "-bash"].contains(top.command)
+            let system = ["/bin/", "/usr/bin/", "/sbin/", "/usr/sbin/"].contains { top.command.hasPrefix($0) } || Sys.isShell(top.command)
             if let s = tree(top.pid).lazy.compactMap({ procs[$0]?.envSession }).first(where: CodexRecords.isSession) { commands[top.pid] = (top.start, CodexRecords.prefix + codex.root(String(s.dropFirst(CodexRecords.prefix.count)))) }
             else if system, codexBusy.count == 1 { commands[top.pid] = (top.start, codexBusy[0].id) }       // only one session is working
         }
@@ -327,8 +329,7 @@ final class Scanner {
             if let pid = s.pid {
                 let all = tree(pid)
                 g.engine = parts(all)
-                let shells: Set<String> = ["zsh", "bash", "sh"]
-                g.runsCommand = all.dropFirst().contains { shells.contains(((procs[$0]?.command ?? "") as NSString).lastPathComponent.replacingOccurrences(of: "-", with: "")) }
+                g.runsCommand = all.dropFirst().contains { Sys.isShell(procs[$0]?.command ?? "") }
             }
             else if CodexRecords.isSession(s.id) { g.shared = true }
             groups[s.id] = g
@@ -351,7 +352,7 @@ final class Scanner {
             found[i].1.needed = !found[i].1.ports.isDisjoint(with: inUse)
         }
         for (id, item) in found { ensure(id); groups[id]!.items.append(item) }
-        for p in procs.values where !used.contains(p.pid) && p.pid != getpid() && !p.command.hasSuffix("/MacOS/Tab Watch") {
+        for p in procs.values where !used.contains(p.pid) && p.pid != getpid() && !p.command.hasSuffix("/MacOS/Tabs & Trees") {
             guard let id = owner(p.pid), !p.command.isEmpty else { continue }
             ensure(id); groups[id]!.otherMemory += p.memory; groups[id]!.otherCPU += rate[p.pid] ?? 0
             if groups[id]!.shared { groups[id]!.engine.append(Item.Part(pid: p.pid, start: p.start)); groups[id]!.runsCommand = true }
@@ -375,7 +376,7 @@ final class Scanner {
             }
         }
         for p in procs.values where owned[p.pid] == nil {
-            if p.pid == getpid() { owned[p.pid] = ("Tab Watch", "This app", nil) }
+            if p.pid == getpid() { owned[p.pid] = ("Tabs & Trees", "This app", nil) }
             else if let id = owner(p.pid), let g = groups[id] {
                 owned[p.pid] = (g.shared ? "Commands it runs" : "The session itself", g.title, nil); groups[id]!.otherAverage += snap.load.perPid[p.pid] ?? 0; groups[id]!.otherGPU += snap.load.gpuPerPid[p.pid] ?? 0
             }
@@ -406,7 +407,7 @@ final class Scanner {
         for g in Array(groups.values) where g.tool != nil {
             var pids = g.items.filter { $0.kind != .tab }.map(\.pid)
             if g.shared { pids += g.engine.map(\.pid) }
-            else if let main = g.engine.first?.pid { pids += (children[main] ?? []).filter { ["zsh", "bash", "sh"].contains(($0.command as NSString).lastPathComponent.replacingOccurrences(of: "-", with: "")) }.map(\.pid) }
+            else if let main = g.engine.first?.pid { pids += (children[main] ?? []).filter { Sys.isShell($0.command) }.map(\.pid) }
             let c = String(g.id.dropFirst(CodexRecords.prefix.count)), said = g.tool == .codex ? (opened: codex.opened(c), worked: codex.worked[g.id] ?? []) : records.folders(g.id)
             groups[g.id]!.places = git.places(running: pids.compactMap(Sys.folder), worked: said.worked, opened: said.opened)
         }
@@ -444,6 +445,7 @@ final class Scanner {
         return u
     }
     static func short(_ url: String) -> String {
+        if url.hasPrefix("file:") || url.hasPrefix("/") { return ((url.removingPercentEncoding ?? url) as NSString).lastPathComponent }
         guard let u = URLComponents(string: url), let h = u.host else { return url }
         let port = u.port.map { ":\($0)" } ?? "", path = u.path == "/" ? "" : u.path
         return h.replacingOccurrences(of: "www.", with: "") + port + path

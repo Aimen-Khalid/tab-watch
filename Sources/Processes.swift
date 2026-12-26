@@ -20,6 +20,9 @@ struct Proc {
 }
 
 enum Sys {
+    /// The programs people type commands into, or that run them.
+    static let shells: Set<String> = ["zsh", "bash", "sh", "fish", "dash", "ksh", "tcsh", "csh", "nu", "xonsh", "elvish", "pwsh"]
+    static func isShell(_ command: String) -> Bool { shells.contains((command as NSString).lastPathComponent.replacingOccurrences(of: "-", with: "")) }
     static let timebase: Double = {
         var t = mach_timebase_info_data_t(); mach_timebase_info(&t)
         return Double(t.numer) / Double(t.denom) / 1e9

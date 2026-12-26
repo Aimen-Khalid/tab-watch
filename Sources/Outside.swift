@@ -37,7 +37,7 @@ enum Others {
         let apps = Dictionary(running.filter(quittable).map { ($0.processIdentifier, $0) }, uniquingKeysWith: { a, _ in a })
         let runningPids = Set(running.map(\.processIdentifier))
         var out: [String: Outside] = [:]
-        for (pid, path) in names where pid != getpid() && !path.hasSuffix("/MacOS/Tab Watch") && !owned.contains(pid) {
+        for (pid, path) in names where pid != getpid() && !path.hasSuffix("/MacOS/Tabs & Trees") && !owned.contains(pid) {
             let memory = procs[pid]?.memory ?? rss[pid] ?? 0, average = load.perPid[pid] ?? 0
             var fresh: Outside
             let boss = of(pid) ?? pid

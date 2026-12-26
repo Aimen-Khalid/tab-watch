@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tab Watch for Claude and Codex: see which session is using your Mac</title>
-<meta name="description" content="A free Mac app that shows the memory, CPU and GPU of every Claude and Codex session, with its hidden browsers, tabs and servers, and lets you turn off just the ones you don't need.">
-<meta property="og:title" content="Tab Watch for Claude and Codex">
+<title>Tabs &amp; Trees: see what your Claude and Codex sessions left running</title>
+<meta name="description" content="A free Mac app that shows the memory, CPU and GPU of every Claude and Codex session, with its hidden browsers, tabs, servers and git worktrees, and lets you turn off or delete just what you don't need.">
+<meta property="og:title" content="Tabs &amp; Trees">
 <meta property="og:description" content="Your fan is loud. See which Claude or Codex session is doing it, and turn off just that part.">
-<link rel="canonical" href="https://aimenkhalid.com/tabwatch/">
-<meta property="og:url" content="https://aimenkhalid.com/tabwatch/">
-<meta property="og:image" content="https://aimenkhalid.com/tabwatch/img/share.png">
+<link rel="canonical" href="https://aimenkhalid.com/tabs-and-trees/">
+<meta property="og:url" content="https://aimenkhalid.com/tabs-and-trees/">
+<meta property="og:image" content="https://aimenkhalid.com/tabs-and-trees/img/share.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/icon.png">
@@ -94,13 +94,13 @@ footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--soft);fo
 </head>
 <body>
 <div class="wrap">
-<nav aria-label="Main"><b><img src="img/icon.png" alt="">Tab Watch</b><a href="#demo">Demo</a><a href="#features">Features</a><a href="#install">Install</a><a class="keep" href="https://github.com/Aimen-Khalid/tab-watch">GitHub</a></nav>
+<nav aria-label="Main"><b><img src="img/icon.png" alt="">Tabs &amp; Trees</b><a href="#demo">Demo</a><a href="#features">Features</a><a href="#worktrees">Worktrees</a><a href="#install">Install</a><a class="keep" href="https://github.com/Aimen-Khalid/tabs-and-trees">GitHub</a></nav>
 <main>
 <div class="hero">
   <div>
     <h1>Your fan is loud. See which Claude or Codex session is doing it.</h1>
-    <p class="lead">Don't restart your Mac. Claude and Codex sessions open hidden browsers, tabs and servers, and forget them. Tab Watch shows exactly what is using your Mac, and shuts down just that part.</p>
-    <a class="get" href="https://github.com/Aimen-Khalid/tab-watch/releases/latest/download/Tab-Watch.zip">Download for Mac</a>
+    <p class="lead">Don't restart your Mac. Claude and Codex sessions open hidden browsers, tabs, servers and worktrees, and forget them. Tabs &amp; Trees shows exactly what is using your Mac, and shuts down just that part.</p>
+    <a class="get" href="https://github.com/Aimen-Khalid/tabs-and-trees/releases/latest/download/Tabs-and-Trees.zip">Download for Mac</a>
     <p class="fine">Free. macOS 14 or newer. The first time you open it, macOS asks you to <a href="#install">approve it</a>.</p>
   </div>
   <div class="demo" aria-label="Demo with made-up sessions">
@@ -120,7 +120,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--soft);fo
 
 <section id="demo">
   <h2>Watch it in use</h2>
-  <p class="intro">A walk through the app on a Mac with several Claude sessions running. Session names are blurred. The window says Claude Tabs because that is what I call my own copy, and Codex is missing because I added it later.</p>
+  <p class="intro">A walk through the app on a Mac with several Claude sessions running. Session names are blurred. The window says Claude Tabs because that is what I call my own copy, and Codex and the worktrees are missing because I added them later.</p>
   <div class="film"><video controls preload="none" playsinline poster="img/poster.jpg" aria-label="Demo of the app, 6 minutes, with sound"><source src="demo.mp4" type="video/mp4"></video></div>
 </section>
 
@@ -128,19 +128,19 @@ footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--soft);fo
   <h2>Fan running? You don't have to restart</h2>
   <p class="intro">When the Mac gets hot and slow, it is tempting to close browser tabs, give up and restart. That stops every session in the middle of its work. Activity Monitor can show you that a "Google Chrome Helper" is busy, but not whose it is.</p>
   <table class="versus">
-    <thead><tr><th scope="col">What you want to know</th><th scope="col">Activity Monitor</th><th scope="col">Tab Watch</th></tr></thead>
+    <thead><tr><th scope="col">What you want to know</th><th scope="col">Activity Monitor</th><th scope="col">Tabs &amp; Trees</th></tr></thead>
     <tbody>
-      <tr><th scope="row">What is using the Mac?</th><td data-l="Activity Monitor">Hundreds of processes, many with the same name</td><td data-l="Tab Watch">Each session by name, with its browsers, tabs and servers</td></tr>
-      <tr><th scope="row">Can I close it safely?</th><td data-l="Activity Monitor">It doesn't know what the session is doing</td><td data-l="Tab Watch">Shows if the session is working or idle, and warns you first</td></tr>
-      <tr><th scope="row">Why is the fan on?</th><td data-l="Activity Monitor">You compare the CPU and GPU lists yourself</td><td data-l="Tab Watch">One sentence, naming what causes most of it</td></tr>
-      <tr><th scope="row">What was left behind?</th><td data-l="Activity Monitor">No way to tell</td><td data-l="Tab Watch">Suggests what to turn off, or clears everything idle</td></tr>
+      <tr><th scope="row">What is using the Mac?</th><td data-l="Activity Monitor">Hundreds of processes, many with the same name</td><td data-l="Tabs &amp; Trees">Each session by name, with its browsers, tabs and servers</td></tr>
+      <tr><th scope="row">Can I close it safely?</th><td data-l="Activity Monitor">It doesn't know what the session is doing</td><td data-l="Tabs &amp; Trees">Shows if the session is working or idle, and warns you first</td></tr>
+      <tr><th scope="row">Why is the fan on?</th><td data-l="Activity Monitor">You compare the CPU and GPU lists yourself</td><td data-l="Tabs &amp; Trees">One sentence, naming what causes most of it</td></tr>
+      <tr><th scope="row">What was left behind?</th><td data-l="Activity Monitor">No way to tell</td><td data-l="Tabs &amp; Trees">Suggests what to turn off, or clears everything idle</td></tr>
     </tbody>
   </table>
 </section>
 
 <section id="servers">
   <h2>Never lose a dev server link again</h2>
-  <p class="intro">Every session starts its own dev server on its own port, and the link scrolls away in the chat. Tab Watch keeps a running list under each session's name. Click one and it opens. No more asking which port it was.</p>
+  <p class="intro">Every session starts its own dev server on its own port, and the link scrolls away in the chat. Tabs &amp; Trees keeps a running list under each session's name. Click one and it opens. No more asking which port it was.</p>
   <div class="servers" role="img" aria-label="Three made-up sessions, each with its dev server address">
     <div><small><span class="dot" style="background:var(--blue)"></span>Checkout page redesign</small><span class="url">localhost:3000 ↗</span><em>vite.js, 2 connections</em></div>
     <div><small><span class="dot" style="background:var(--orange)"></span>Product 3D viewer</small><span class="url">localhost:5173 ↗</span><em>vite.js, no page connected</em></div>
@@ -149,15 +149,30 @@ footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--soft);fo
   <p class="intro">You also see how many servers are running and whether anything is using them, and you can turn off any of them.</p>
 </section>
 
+<section id="worktrees">
+  <h2>Clean up worktrees without losing work</h2>
+  <p class="intro">Every session likes a worktree of its own. A few weeks later there are fourteen, nobody remembers which one had the good idea in it, and the disk is full. Choose your projects folder and see all of them in one list.</p>
+  <div class="pair">
+    <div><h3>Who uses it, and where the work is</h3><p>Each worktree shows the Claude and Codex sessions that worked in it, and whether they are working now, idle or not running.</p>
+    <ul><li>See what is not committed, what is only on this Mac, what is pushed, and what is already in main.</li><li>Filter to the ones no session uses, and delete them all at once.</li><li>See how much room each one takes, and all of them together.</li></ul></div>
+    <picture><source srcset="img/worktrees-dark.png" media="(prefers-color-scheme:dark)"><img class="shot" src="img/worktrees.png" alt="A list of worktrees with their size, commits, uncommitted changes and the sessions using them" loading="lazy"></picture>
+  </div>
+  <div class="pair">
+    <div><h3>It tells you before you lose anything</h3><p>Deleting a worktree keeps its branch and commits. If something in it was never committed, you see exactly which files, in red, before you decide.</p>
+    <ul><li><b>Save first, then delete</b> commits and pushes what is left. If a step fails, nothing is deleted.</li><li>Worktrees go to the Trash, so you can still get files back until you empty it.</li><li>It stops when a file looks like it holds a password or key.</li></ul></div>
+    <picture><source srcset="img/delete-dark.png" media="(prefers-color-scheme:dark)"><img class="shot" src="img/delete.png" alt="The question before deleting, naming three uncommitted files that would be lost" loading="lazy"></picture>
+  </div>
+</section>
+
 <section id="features">
   <h2>Made for several sessions at once, in Claude, Codex or both</h2>
-  <p class="intro">One session is testing a page, another is taking screenshots, a third finished two hours ago. Activity Monitor shows a long list of "Claude Helper", "codex" and "Google Chrome". Tab Watch puts names to them. If you only use one of the two, you only see that one.</p>
+  <p class="intro">One session is testing a page, another is taking screenshots, a third finished two hours ago. Activity Monitor shows a long list of "Claude Helper", "codex" and "Google Chrome". Tabs &amp; Trees puts names to them. If you only use one of the two, you only see that one.</p>
 
   <p class="fine">The pictures show the real app with made-up sessions.</p>
 
   <div class="pair">
     <div><h3>Everything sorted by session</h3><p>Each Claude and Codex session gets a card with its tabs, hidden browsers and servers, whether it is working or idle, and the last thing it did in a browser.</p>
-    <ul><li>Sort by memory, CPU or GPU, by session or one by one.</li><li>Click an address to open it, or a session's name to go to it in its own app.</li><li>See the git branch it works on, and its worktree.</li><li>Show Claude, Codex or both.</li><li>Where the link to a session is not certain, it says "Best guess".</li></ul></div>
+    <ul><li>Sort by memory, CPU or GPU, by session or one by one.</li><li>Click an address to open it, or a session's name to go to it in its own app.</li><li>See its git branch, its commits, and what is not committed yet.</li><li>Show Claude, Codex or both.</li><li>Where the link to a session is not certain, it says "Best guess".</li></ul></div>
     <picture><source srcset="img/cards-dark.png" media="(prefers-color-scheme:dark)"><img class="shot" src="img/cards.png" alt="Session cards listing hidden browsers, tabs and servers with their CPU, GPU and memory" loading="lazy"></picture>
   </div>
 
@@ -187,10 +202,12 @@ footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--soft);fo
     <li><h3>What is working hard</h3><p>The programs using the most CPU and GPU right now, with the session each belongs to.</p></li>
     <li><h3>Dev server links</h3><p>Every session's servers in one place. Click to open, or turn off.</p></li>
     <li><h3>Look inside hidden browsers</h3><p>See live what a session is doing in a browser it opened out of sight. You only watch, so nothing is disturbed.</p></li>
-    <li><h3>Branch and worktree</h3><p>Which git branch each session is on, and the path when it has a worktree of its own.</p></li>
+    <li><h3>Branch and commits</h3><p>Which git branch each session is on, how many commits it has, and what is not committed.</p></li>
     <li><h3>Turn off with one click</h3><p>Stop one browser, tab or server, and leave the rest of the session alone.</p></li>
     <li><h3>Turn off a whole session</h3><p>Finished with it? One button closes everything it started, before you archive it.</p></li>
     <li><h3>Turn off everything idle</h3><p>One button for all that is left over. You see the list first.</p></li>
+    <li><h3>Every worktree in one list</h3><p>With its size, its sessions, and whether the work in it is saved, pushed or merged.</p></li>
+    <li><h3>Delete unused worktrees</h3><p>All at once, but only the ones that hold nothing unsaved. Branches and commits stay.</p></li>
     <li><h3>Free memory</h3><p>Close an idle Claude session's program and keep its conversation for later.</p></li>
     <li><h3>Claude and Codex together</h3><p>See both at once or one at a time. Click a session to open it in its own app.</p></li>
     <li><h3>Memory in the menu bar</h3><p>What Claude and Codex hold right now, without opening the window.</p></li>
@@ -200,39 +217,40 @@ footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--soft);fo
     <li><h3>History</h3><p>What Claude, Codex and your other apps used over the last hour, day, week or month.</p></li>
     <li><h3>Report for IT</h3><p>One page about how much CPU your company's security software uses. Your session names are left out.</p></li>
     <li><h3>Alerts</h3><p>A notification when memory really runs short, or when something idle stays busy.</p></li>
+    <li><h3>Keep what you need</h3><p>Pin a tab, browser or server, and no cleanup will ever touch it.</p></li>
     <li><h3>Automatic cleanup</h3><p>If you turn it on, things nobody has used for an hour are closed for you. You choose how long.</p></li>
   </ul>
 </section>
 
 <section id="install">
   <h2>Install it in a minute</h2>
-  <p class="intro">Tab Watch is not signed with a paid Apple developer account yet, so macOS stops it the first time. You approve it once.</p>
+  <p class="intro">Tabs &amp; Trees is not signed with a paid Apple developer account yet, so macOS stops it the first time. You approve it once.</p>
   <ol class="steps">
-    <li><div><h3>Download and unzip</h3><p>Move <b>Tab Watch</b> to your Applications folder.</p></div></li>
+    <li><div><h3>Download and unzip</h3><p>Move <b>Tabs &amp; Trees</b> to your Applications folder.</p></div></li>
     <li><div><h3>Open it once</h3><p>macOS says it could not verify the app. Click <b>Done</b>.</p></div></li>
-    <li><div><h3>Approve it</h3><p>Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>. Scroll down and click <b>Open Anyway</b> beside Tab Watch.</p></div></li>
+    <li><div><h3>Approve it</h3><p>Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>. Scroll down and click <b>Open Anyway</b> beside Tabs &amp; Trees.</p></div></li>
     <li><div><h3>Leave it in the menu bar</h3><p>Closing the window keeps it recording. To start it with your Mac, turn on "Open when I log in" in its settings.</p></div></li>
   </ol>
-  <p class="intro">Prefer not to approve a downloaded app? <a href="https://github.com/Aimen-Khalid/tab-watch#build-it-yourself">Build it yourself</a> with one command. On a work Mac, your IT team may need to allow it.</p>
+  <p class="intro">Prefer not to approve a downloaded app? <a href="https://github.com/Aimen-Khalid/tabs-and-trees#build-it-yourself">Build it yourself</a> with one command. On a work Mac, your IT team may need to allow it.</p>
 </section>
 
 <section>
   <h2>Before you trust it with your Mac</h2>
   <div class="facts">
     <div><h3>Nothing leaves your Mac</h3><p>It has no account, no tracking and no server. The history stays in your own Library folder.</p></div>
-    <div><h3>What it reads</h3><p>The list of running programs, and the session names, task times and browser steps that Claude and Codex write on your Mac. For the branch it reads one small file git keeps in your project. That is how it knows which browser belongs to which session.</p></div>
-    <div><h3>What it won't close</h3><p>macOS itself, Claude's own windows, and your company's security software have no off button. Codex can be quit as a whole, because it runs all its sessions in one program.</p></div>
-    <div><h3>What it can't promise</h3><p>It relies on how Claude and Codex keep their records, so an update of either can break the matching until Tab Watch is updated. It has been tested on macOS 27 with an Apple chip and both desktop apps. The Intel version, and Codex in a terminal, are untested.</p></div>
+    <div><h3>What it reads</h3><p>The list of running programs, and the session names, task times and browser steps that Claude and Codex write on your Mac. For branches and worktrees it asks the git on your Mac. That is how it knows which browser belongs to which session.</p></div>
+    <div><h3>What it won't do by itself</h3><p>It never deletes a worktree, commits or pushes unless you click it and confirm. macOS itself, Claude's own windows, and your company's security software have no off button. Codex can be quit as a whole, because it runs all its sessions in one program.</p></div>
+    <div><h3>What it can't promise</h3><p>It relies on how Claude and Codex keep their records, so an update of either can break the matching until Tabs &amp; Trees is updated. It has been tested on macOS 27 with an Apple chip and both desktop apps. The Intel version, and Codex in a terminal, are untested.</p></div>
   </div>
 </section>
 
 <section class="end">
   <h2>Find out what your sessions left running</h2>
-  <a class="get" href="https://github.com/Aimen-Khalid/tab-watch/releases/latest/download/Tab-Watch.zip">Download for Mac</a>
-  <p class="fine"><a href="https://github.com/Aimen-Khalid/tab-watch">Read the code</a> or <a href="https://github.com/Aimen-Khalid/tab-watch/issues">report a problem</a></p>
+  <a class="get" href="https://github.com/Aimen-Khalid/tabs-and-trees/releases/latest/download/Tabs-and-Trees.zip">Download for Mac</a>
+  <p class="fine"><a href="https://github.com/Aimen-Khalid/tabs-and-trees">Read the code</a> or <a href="https://github.com/Aimen-Khalid/tabs-and-trees/issues">report a problem</a></p>
 </section>
 </main>
-<footer>Tab Watch is an independent project. It is not made, approved or supported by Anthropic or OpenAI. Claude is a trademark of Anthropic. Codex and ChatGPT are trademarks of OpenAI.</footer>
+<footer>Tabs &amp; Trees is an independent project. It is not made, approved or supported by Anthropic or OpenAI. Claude is a trademark of Anthropic. Codex and ChatGPT are trademarks of OpenAI. It was called Tab Watch until version 1.2.</footer>
 </div>
 <script>
 const items=[

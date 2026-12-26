@@ -38,7 +38,7 @@ struct SessionChip: View {
             .background(Capsule().fill(color.opacity(0.18)))
         }
         .buttonStyle(.plain).disabled(group.link == nil).frame(maxWidth: 230, alignment: .leading).fixedSize(horizontal: true, vertical: false)
-        .help(group.link != nil ? "\(group.title), \(group.state.rawValue.lowercased()). Click to open it in \((group.tool ?? .claude).rawValue).\(group.places.first.map { " Branch: \($0.name)\($0.isWorktree ? ", worktree \($0.shortRoot)" : "")." } ?? "")" : group.title)
+        .help(group.link != nil ? "\(group.title), \(group.state.rawValue.lowercased()). Click to open it in \((group.tool ?? .claude).rawValue).\(group.places.first.map { " Branch: \($0.name)\($0.isWorktree ? ", worktree \($0.shortRoot)" : "").\($0.progress.isEmpty ? "" : " " + $0.progress.joined(separator: ", ") + ".")" } ?? "")" : group.title)
         .accessibilityLabel("Session \(group.title), \(group.state.rawValue)")
     }
 }

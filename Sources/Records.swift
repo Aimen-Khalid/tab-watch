@@ -4,6 +4,7 @@ import Foundation
 final class LineTail {
     let path: String
     private var offset: UInt64 = 0
+    var position: UInt64 { offset }
     init(_ path: String, from: UInt64 = 0) { self.path = path; offset = from }
 
     func newLines(containing marker: String, _ body: (Data) -> Void) {
@@ -48,9 +49,11 @@ struct PageOpen { let time: Date; let session: String; let url: String }
 /// What Claude itself writes down on this Mac: session names, browser steps, and which session was in use.
 final class Records {
     private let home = NSHomeDirectory()
-    private lazy var appData = home + "/Library/Application Support/Claude/claude-code-sessions"
+    private let appData: String
+    init(appData: String = NSHomeDirectory() + "/Library/Application Support/Claude/claude-code-sessions") { self.appData = appData }
     private var tails: [String: LineTail] = [:]
     private var titles: [String: (title: String, cli: String?, last: Date?, opened: String?, worked: [String])] = [:]
+    private var lastGood: [String: (title: String, cli: String?, last: Date?, opened: String?, worked: [String])] = [:]    // for the moment in which Claude writes the file anew
     private var files: [String: String] = [:]        // session id -> its record file
     private var filesReadAt = Date.distantPast
     private(set) var opens: [PageOpen] = []
@@ -92,9 +95,21 @@ final class Records {
     private func record(_ id: String) -> (title: String, cli: String?, last: Date?, opened: String?, worked: [String])? {
         indexFiles()
         if let t = titles[id] { return t }
-        guard let f = files[id], let d = json(f), let t = d["title"] as? String else { return nil }
+        guard let f = files[id], let d = json(f), let t = d["title"] as? String else { return lastGood[id] }
         titles[id] = (t, d["cliSessionId"] as? String, (d["lastActivityAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }, d["cwd"] as? String, d["shellFolders"] as? [String] ?? [])
+        lastGood[id] = titles[id]
         return titles[id]
+    }
+
+    /// Every session Claude knows, with all folders it worked in.
+    func everySession() -> [(id: String, title: String, archived: Bool, last: Date?, folders: [String])] {
+        filesReadAt = .distantPast; indexFiles()
+        return files.compactMap { id, path in
+            guard let d = json(path) else { return nil }
+            let written = (d["writtenBranches"] as? [String] ?? []).compactMap { $0.split(separator: "\0").first.map(String.init) }
+            let folders = [d["cwd"], d["worktreePath"]].compactMap { $0 as? String } + (d["shellFolders"] as? [String] ?? []) + written
+            return (id, d["title"] as? String ?? "Untitled session", d["isArchived"] as? Bool ?? false, (d["lastActivityAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }, folders)
+        }
     }
 
     func title(_ id: String) -> String? { record(id)?.title }

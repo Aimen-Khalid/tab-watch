@@ -165,9 +165,11 @@ struct HistoryView: View {
     @State var span = Span.today
     @State var minutes: [Minute]?
     @State var now = Date()
+    @State private var loaded = Date.distantPast
     @State private var by = ViewBy.session
     @State private var sort = SortBy.cpu
     var forPicture = false
+    var active: () -> Bool = { true }        // nothing is read while the window is closed
 
     var body: some View {
         VStack(spacing: 0) {
@@ -179,14 +181,17 @@ struct HistoryView: View {
             }.padding(14)
             Divider()
             if let m = minutes {
-                if m.isEmpty { VStack(spacing: 6) { Text("Nothing recorded in this time yet").font(.headline); Text("Tab Watch records once a minute while it is open, also with its window closed.").foregroundStyle(.secondary) }.frame(maxWidth: .infinity, maxHeight: .infinity) }
+                if m.isEmpty { VStack(spacing: 6) { Text("Nothing recorded in this time yet").font(.headline); Text("Tabs & Trees records once a minute while it is open, also with its window closed.").foregroundStyle(.secondary) }.frame(maxWidth: .infinity, maxHeight: .infinity) }
                 else if forPicture { content(m) } else { ScrollView { content(m) } }
             } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
-        .frame(minWidth: 720, minHeight: 480)
         .task(id: span) {
             if forPicture { return }
-            while !Task.isCancelled { now = Date(); minutes = await store.load(since: span.start(now)); try? await Task.sleep(nanoseconds: 60_000_000_000) }
+            loaded = .distantPast
+            while !Task.isCancelled {
+                if active(), Date().timeIntervalSince(loaded) >= 60 { now = Date(); minutes = await store.load(since: span.start(now)); loaded = now }
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
         }
     }
 

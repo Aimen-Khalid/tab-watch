@@ -152,6 +152,58 @@ final class CodexRecords {
         if let text, time >= (lastStep[session]?.time ?? .distantPast) { lastStep[session] = (time, text) }
     }
 
+    // MARK: worktrees
+
+    private var visits: [String: (tail: LineTail, roots: Set<String>)] = [:], visitRoots: Set<String> = []
+    /// Which sessions sent commands to these folders. Archived ones are not looked at. After the first time only new lines are read.
+    func users(of roots: [String]) -> [String: Set<String>] {
+        if !Set(roots).isSubset(of: visitRoots) { visits = [:]; visitRoots = Set(roots) }
+        guard !visitRoots.isEmpty else { return [:] }
+        // A command may name the folder in full, from home, or from the project: .claude/worktrees/name
+        let home = NSHomeDirectory()
+        let names: [(root: String, says: [String])] = visitRoots.map { r in (r, [r] + (r.hasPrefix(home + "/") ? ["~" + r.dropFirst(home.count)] : []) + (r.range(of: "worktrees/", options: .backwards).map { [String(r[$0.lowerBound...])] } ?? [])) }
+        let markers = Set(names.map { $0.says.last!.hasPrefix("worktrees/") ? "worktrees/" : ($0.root as NSString).lastPathComponent })
+        func says(_ s: String, _ what: String) -> Bool {
+            var from = s.startIndex
+            while let r = s.range(of: what, range: from..<s.endIndex) {       // search is not search-2
+                if r.upperBound == s.endIndex || !(s[r.upperBound].isLetter || s[r.upperBound].isNumber || "-_.".contains(s[r.upperBound])) { return true }
+                from = r.upperBound
+            }
+            return false
+        }
+        var files: [String] = []
+        if let walk = FileManager.default.enumerator(atPath: sessionsFolder) { for case let f as String in walk where f.hasSuffix(".jsonl") { files.append(sessionsFolder + "/" + f) } }
+        for f in files { if let i = Self.sessionID(f) { paths[i] = f } }
+        let old = visits, lock = NSLock(); var new: [String: (tail: LineTail, roots: Set<String>)] = [:], next = 0
+        DispatchQueue.concurrentPerform(iterations: 4) { _ in
+            while true {
+                lock.lock(); let i = next; next += 1; lock.unlock()
+                guard i < files.count else { return }
+                var hit = old[files[i]]?.roots ?? [], tails = old[files[i]].map { [$0.tail] } ?? []
+                let all = markers.sorted()
+                // The first marker keeps the place in the file; others read the same new part on their own.
+                let size = ((try? FileManager.default.attributesOfItem(atPath: files[i])[.size]) as? NSNumber)?.uint64Value ?? 0
+                let main = tails.first ?? LineTail(files[i]), from = main.position
+                if size != from { tails = all.indices.map { $0 == 0 ? main : LineTail(files[i], from: from) } } else { tails = [] }
+                for (t, m) in zip(tails, all) {
+                    t.newLines(containing: m) { line in
+                        guard hit.count < names.count, line.count < 2_000_000 else { return }
+                        let head = String(decoding: line.prefix(260), as: UTF8.self)
+                        guard head.contains("tool_call\"") || head.contains("function_call\"") || head.contains("\"session_meta\"") || head.contains("\"turn_context\"") else { return }
+                        let s = String(decoding: line, as: UTF8.self)
+                        for n in names where !hit.contains(n.root) && n.says.contains(where: { says(s, $0) }) { hit.insert(n.root) }
+                    }
+                }
+                lock.lock(); new[files[i]] = (main, hit); lock.unlock()
+            }
+        }
+        visits = new
+        var out: [String: Set<String>] = [:]
+        for (f, v) in new { guard let id = Self.sessionID(f) else { continue }; for r in v.roots where roots.contains(r) { out[r, default: []].insert(root(id)) } }
+        return out
+    }
+    private var sessionsFolder: String { home + "/sessions" }
+
     // MARK: browser tabs
 
     /// The tabs open in the app's own browser now, from the app's log.

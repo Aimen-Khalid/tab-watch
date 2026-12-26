@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Draws the pictures for the README and the website from made-up sessions: "Tab Watch" --demo-pictures <folder>
+/// Draws the pictures for the README and the website from made-up sessions: "Tabs & Trees" --demo-pictures <folder>
 @MainActor enum Demo {
     static func item(_ kind: Kind, _ title: String, _ detail: String, _ mb: UInt64, _ cpu: Double, _ gpu: Double = 0, link: String? = nil, watch: Bool = false, minutes: Double = 12, guess: Bool = false) -> Item {
         var i = Item(kind: kind, pid: 1, start: Date().addingTimeInterval(-minutes * 60 - Double(mb) / 1000), title: title, detail: detail, memory: mb << 20, cpu: cpu, parts: [])
@@ -39,7 +39,7 @@ import AppKit
                 item(.server, "Server localhost:8080", "server.py, 1 connection", 120, 6, link: "http://localhost:8080/")])]
         s.codex = CodexApp(memory: 880 << 20, average: 6, gpu: 0, graphicsMemory: 210 << 20, graphicsAverage: 2, graphicsGPU: 1, main: Item.Part(pid: 1, start: Date())); s.load.codex = 8; s.load.codexGPU = 11; s.squeezedCodex = 0
         let trees: [(String, String, String?)] = [("checkout-redesign", "webshop", "~/webshop/.claude/worktrees/checkout-redesign"), ("main", "viewer", nil), ("fix-login-tests", "webshop", "~/webshop/.claude/worktrees/fix-login-tests"), ("main", "webshop", nil), ("codex/search-speed", "webshop", "~/.codex/worktrees/search-speed/webshop")]
-        for (i, t) in trees.enumerated() { s.groups[i].places = [Place(root: t.2.map { NSHomeDirectory() + $0.dropFirst() } ?? NSHomeDirectory() + "/" + t.1, project: t.1, branch: t.0, commit: nil, isWorktree: t.2 != nil)] }
+        for (i, t) in trees.enumerated() { s.groups[i].places = [Place(root: t.2.map { NSHomeDirectory() + $0.dropFirst() } ?? NSHomeDirectory() + "/" + t.1, project: t.1, branch: t.0, commit: nil, isWorktree: t.2 != nil, work: [Place.Work(changes: 6, main: "main", commits: 4), Place.Work(changes: 0, main: "main", unpushed: 0), Place.Work(changes: 2, main: "main", commits: 1), Place.Work(changes: 3, main: "main", unpushed: 2), Place.Work(changes: 0, main: "main", commits: 7)][i])] }
         s.appMemory = 1250 << 20; s.appAverage = 14; s.graphicsMemory = 1600 << 20; s.graphicsAverage = 12; s.graphicsGPU = 9
         s.outside = [outside("Safari", "App, with 6 helpers", .app, 760, 11, 7), outside("Other parts of macOS", "402 small programs", .system, 940, 21), outside("Company security agent", "Security or management software on this Mac. Only whoever manages this Mac can change it", .managed, 420, 17),
                      outside("Notes", "App, with 3 helpers", .app, 130, 0), outside("macOS screen drawing", "Part of macOS, so it has no off button", .system, 90, 18, 6)]
@@ -63,6 +63,20 @@ import AppKit
         }
     }
 
+    /// The worktrees page, with one of every kind.
+    static func worktrees(_ s: Snapshot) -> TreesModel {
+        let home = NSHomeDirectory(), m = TreesModel(saves: false); m.folders = [home + "/Projects"]
+        func tree(_ project: String, _ name: String, _ at: String?, _ changes: Int, _ c: Commits, _ mb: UInt64, _ hours: Double, _ users: [TreeUser]) -> Tree {
+            let main = home + "/Projects/" + project
+            return Tree(place: Place(root: at.map { home + $0 } ?? main + "/.claude/worktrees/" + name, project: project, branch: name, commit: nil, isWorktree: true, work: Place.Work(changes: changes, main: "main", commits: c.local + c.pushed)), main: main, users: users, commits: c, lastCommit: Date().addingTimeInterval(-hours * 3600), bytes: mb << 20)
+        }
+        func user(_ i: Int) -> TreeUser { TreeUser(id: s.groups[i].id, title: s.groups[i].title, tool: s.groups[i].tool ?? .claude, last: Date()) }
+        m.trees = [tree("webshop", "checkout-redesign", nil, 6, Commits(local: 4, pushed: 2, inMain: 3), 1840, 0.2, [user(0)]), tree("webshop", "codex/search-speed", "/.codex/worktrees/search-speed/webshop", 0, Commits(local: 1, pushed: 6), 1610, 1.5, [user(4)]),
+                   tree("webshop", "fix-login-tests", nil, 2, Commits(pushed: 1), 1720, 3, [user(2)]), tree("webshop", "new-footer", nil, 0, Commits(whole: .merged), 1580, 52, []),
+                   tree("viewer", "touch-controls", nil, 0, Commits(pushed: 9), 640, 30, [TreeUser(id: "local_z", title: "Touch controls for the viewer", tool: .claude, last: Date().addingTimeInterval(-26 * 3600))])]
+        return m
+    }
+
     static func draw(_ folder: String) {
         _ = NSApplication.shared
         func save<V: View>(_ v: V, _ name: String, _ w: CGFloat, _ h: CGFloat, dark: Bool) {
@@ -75,10 +89,14 @@ import AppKit
         let s = snapshot
         for dark in [false, true] {
             let end = dark ? "-dark" : ""
-            func main(_ v: ViewBy, _ by: SortBy, outside: Bool = true) -> ContentView { let m = Model(saves: false); m.who = .both; m.showOutside = outside; m.recolor(s); m.snap = s; m.viewBy = v; m.sortBy = by; return ContentView(model: m, viewers: Viewers(), forPicture: true) }
-            save(main(.session, .memory), "sessions" + end, 780, 2300, dark: dark)
-            save(main(.session, .cpu, outside: false), "cards" + end, 780, 1960, dark: dark)
-            save(main(.single, .gpu), "individually" + end, 780, 1980, dark: dark)
+            func main(_ v: ViewBy, _ by: SortBy, outside: Bool = true, open: Bool = false) -> MainView { let m = Model(saves: false); m.who = .both; m.showOutside = outside; m.openBusy = open; m.openParts = open; m.recolor(s); m.snap = s; m.viewBy = v; m.sortBy = by; return MainView(model: m, viewers: Viewers(), forPicture: true) }
+            save(main(.session, .cpu, outside: false), "sessions" + end, 780, 1990, dark: dark)
+            save(main(.session, .cpu, open: true), "top" + end, 780, 2400, dark: dark)
+            save(main(.single, .gpu), "individually" + end, 780, 2060, dark: dark)
+            let wm = Model(saves: false); wm.recolor(s); wm.snap = s
+            save(MainView(model: wm, viewers: Viewers(), page: .worktrees, trees: worktrees(s), forPicture: true), "worktrees" + end, 780, 1140, dark: dark)
+            let lost = Tree(place: Place(root: "/x", project: "webshop", branch: "checkout-redesign", commit: nil, isWorktree: true, work: Place.Work(changes: 3)), main: "/", commits: Commits(local: 4, pushed: 2), onServer: true, host: "GitHub", bytes: 1840 << 20)
+            save(DeleteSheet(plan: DeletePlan(tree: lost, files: ["src/Cart.tsx", "src/Payment.tsx", "src/payment.css"], ignored: [], save: .ready(Finish.Plan(files: ["src/Cart.tsx", "src/Payment.tsx", "src/payment.css"], state: "", branch: "checkout-redesign", remote: "origin", host: "GitHub"))), working: [], quiet: ["Checkout page redesign"], saveFirst: { _ in }, delete: {}, cancel: {}), "delete" + end, 560, 560, dark: dark)
             save(HistoryView(store: .standard, span: .three, minutes: history, now: Date(), forPicture: true), "history" + end, 920, 2050, dark: dark)
         }
     }

@@ -49,7 +49,12 @@ final class HistoryStore {
     let folder: URL
     private let queue = DispatchQueue(label: "history", qos: .utility)
     static let days = 30
-    static let standard = HistoryStore(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Tab Watch/history"))
+    static let standard: HistoryStore = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], old = base.appendingPathComponent("Tab Watch"), new = base.appendingPathComponent("Tabs & Trees")
+        // The app was called Tab Watch until version 1.1. What it recorded moves along.
+        if FileManager.default.fileExists(atPath: old.path), !FileManager.default.fileExists(atPath: new.path) { try? FileManager.default.moveItem(at: old, to: new) }
+        return HistoryStore(new.appendingPathComponent("history"))
+    }()
     init(_ folder: URL) { self.folder = folder }
 
     private static let day: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f }()
